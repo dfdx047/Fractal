@@ -209,6 +209,15 @@ void VulkanRenderer::DetermineVendor()
 		m_vendor = GfxVendor::Mesa;
 	m_isTurnip = driverId == VK_DRIVER_ID_MESA_TURNIP;
 	m_isPanVK = driverId == VK_DRIVER_ID_MESA_PANVK;
+	m_isMali = properties.properties.vendorID == 0x13B5;
+	// ARM Mali (CSF/Valhall, vendorID 0x13B5): omitting VERTEX/GEOMETRY shader stages from per-copy/clear
+	// image barriers avoids severe FRAGMENT->VERTEX pipeline bubbles (+12-13% FPS on Mali-G615 in NFS MW U and BotW).
+	// Default auto (-1) enables this ONLY on Mali so Adreno/Turnip/Xclipse behavior is 100% unchanged.
+	// Override via perf/tuning.txt: frag_only_barriers=0 (off) or frag_only_barriers=1 (force on).
+	const sint64 fragBarrierMode = PerfLog::Tunable("frag_only_barriers", -1);
+	m_fragOnlyBarriers = fragBarrierMode > 0 || (fragBarrierMode < 0 && m_isMali);
+	if (m_fragOnlyBarriers)
+		cemuLog_log(LogType::Force, "Vulkan: frag_only_barriers=1 (Mali={}, mode={})", m_isMali ? 1 : 0, fragBarrierMode);
 	// Adreno (Qualcomm driver and Turnip) returns NaN from min/max/clamp with a NaN operand where the R600 returns the other
 	// operand, so a NaN the console drops reaches the framebuffer: Watch Dogs' May Stadium washed out to white on the RP5
 	m_minMaxReturnsNaN = properties.properties.vendorID == 0x5143;
@@ -4020,7 +4029,10 @@ void VulkanRenderer::ClearColorImageRaw(VkImage image, uint32 sliceIndex, uint32
 	PassProfileEndPass();
 
 	PassProfileBeginNamed(fmt::format("clear barrier out {}", (int)outputLayout));
-    barrier_image<ANY_TRANSFER, SYNC_OP::ANY_TRANSFER | SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE>(image, subresourceRange, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, outputLayout);
+	if (m_fragOnlyBarriers)
+		barrier_image<ANY_TRANSFER, SYNC_OP::ANY_TRANSFER | SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE>(image, subresourceRange, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, outputLayout);
+	else
+		barrier_image<ANY_TRANSFER, SYNC_OP::ANY_TRANSFER | SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE>(image, subresourceRange, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, outputLayout);
 	PassProfileEndPass();
 }
 
@@ -4729,7 +4741,10 @@ void VulkanRenderer::texture_clearDepthSlice(LatteTexture* hostTexture, uint32 s
 		return;
 	}
 	const VkImageLayout clearLayout = VK_IMAGE_LAYOUT_GENERAL;
-	barrier_image<ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE, ANY_TRANSFER>(vkTexture, subresourceRange, clearLayout);
+	if (m_fragOnlyBarriers)
+		barrier_image<ANY_TRANSFER | IMAGE_READ_FRAG | IMAGE_WRITE, ANY_TRANSFER>(vkTexture, subresourceRange, clearLayout);
+	else
+		barrier_image<ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE, ANY_TRANSFER>(vkTexture, subresourceRange, clearLayout);
 
 	VkClearDepthStencilValue depthStencilValue{};
 	depthStencilValue.depth = depthValue;
@@ -4747,7 +4762,10 @@ void VulkanRenderer::texture_clearDepthSlice(LatteTexture* hostTexture, uint32 s
 	vkCmdClearDepthStencilImage(m_state.currentCommandBuffer, imageObj->m_image, clearLayout, &depthStencilValue, 1, &range);
 	PassProfileEndPass();
 
-	barrier_image<ANY_TRANSFER, ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE>(vkTexture, subresourceRange, vkTexture->GetDefaultLayout());
+	if (m_fragOnlyBarriers)
+		barrier_image<ANY_TRANSFER, ANY_TRANSFER | IMAGE_READ_FRAG | IMAGE_WRITE>(vkTexture, subresourceRange, vkTexture->GetDefaultLayout());
+	else
+		barrier_image<ANY_TRANSFER, ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE>(vkTexture, subresourceRange, vkTexture->GetDefaultLayout());
 }
 
 void VulkanRenderer::texture_clearDepthSliceViaRenderPass(LatteTextureVk* vkTexture, VkImageSubresourceLayers& subresource, VkImageAspectFlags aspectMask, float depthValue, uint32 stencilValue)
@@ -4802,7 +4820,10 @@ void VulkanRenderer::texture_clearDepthSliceViaRenderPass(LatteTextureVk* vkText
 	framebuffer->flagForCurrentCommandBuffer();
 
 	const VkImageLayout attachmentLayout = UseAttachmentFeedbackLoop() ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT : VK_IMAGE_LAYOUT_GENERAL;
-	barrier_image<ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE, IMAGE_WRITE>(vkTexture, subresource, attachmentLayout);
+	if (m_fragOnlyBarriers)
+		barrier_image<ANY_TRANSFER | IMAGE_READ_FRAG | IMAGE_WRITE, IMAGE_WRITE>(vkTexture, subresource, attachmentLayout);
+	else
+		barrier_image<ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE, IMAGE_WRITE>(vkTexture, subresource, attachmentLayout);
 
 	VkClearValue clearValue{};
 	clearValue.depthStencil.depth = depthValue;
@@ -4819,7 +4840,10 @@ void VulkanRenderer::texture_clearDepthSliceViaRenderPass(LatteTextureVk* vkText
 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
 	PassProfileEndPass();
 
-	barrier_image<IMAGE_WRITE, ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE>(vkTexture, subresource, vkTexture->GetDefaultLayout());
+	if (m_fragOnlyBarriers)
+		barrier_image<IMAGE_WRITE, ANY_TRANSFER | IMAGE_READ_FRAG | IMAGE_WRITE>(vkTexture, subresource, vkTexture->GetDefaultLayout());
+	else
+		barrier_image<IMAGE_WRITE, ANY_TRANSFER | IMAGE_READ | IMAGE_WRITE>(vkTexture, subresource, vkTexture->GetDefaultLayout());
 }
 
 void VulkanRenderer::texture_loadSlice(LatteTexture* hostTexture, sint32 width, sint32 height, sint32 depth, void* pixelData, sint32 sliceIndex, sint32 mipIndex, uint32 compressedImageSize)
@@ -5015,7 +5039,10 @@ bool VulkanRenderer::texture_copyImageBytes(LatteTexture* src, sint32 srcMip, si
 	if (dst->Is3DTexture()) dstOff.z = dstSlice; else dstSub.baseArrayLayer = dstSlice;
 
 	barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, srcSub, VK_IMAGE_LAYOUT_GENERAL);
-	barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, VK_IMAGE_LAYOUT_GENERAL);
+	if (m_fragOnlyBarriers)
+		barrier_image<SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, VK_IMAGE_LAYOUT_GENERAL);
+	else
+		barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, VK_IMAGE_LAYOUT_GENERAL);
 
 	const uint32 copySize = (uint32)rowBytes * (uint32)rows;
 	auto stagingResv = memoryManager->getStagingAllocator().AllocateBufferMemory(copySize, 16);
@@ -5036,8 +5063,16 @@ bool VulkanRenderer::texture_copyImageBytes(LatteTexture* src, sint32 srcMip, si
 	fromBuffer.imageExtent = { (uint32)rowBytes / dstTexel, (uint32)rows, 1 };
 	vkCmdCopyBufferToImage(m_state.currentCommandBuffer, stagingResv.vkBuffer, dstVkObj->m_image, VK_IMAGE_LAYOUT_GENERAL, 1, &fromBuffer);
 
-	barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, srcSub, srcVk->GetDefaultLayout());
-	barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, dstVk->GetDefaultLayout());
+	if (m_fragOnlyBarriers)
+	{
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, srcSub, srcVk->GetDefaultLayout());
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, dstVk->GetDefaultLayout());
+	}
+	else
+	{
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, srcSub, srcVk->GetDefaultLayout());
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, dstVk->GetDefaultLayout());
+	}
 	return true;
 }
 
@@ -5134,7 +5169,10 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	// make sure all write operations to the src image have finished
 	barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL);
 	// make sure all read and write operations to the dst image have finished
-	barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	if (m_fragOnlyBarriers)
+		barrier_image<SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	else
+		barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
 
 	// copies between two non-mutable images of different formats go through a buffer: with framebuffer compression on
 	// both images the Adreno 650 driver fails command buffer submission (Xenoblade Chronicles X)
@@ -5181,8 +5219,16 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 
 	// make sure the transfer is finished before the image is read or written
 	PassProfileBeginNamed("copy barrier out");
-	barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, srcVk->GetDefaultLayout());
-	barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
+	if (m_fragOnlyBarriers)
+	{
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, srcVk->GetDefaultLayout());
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
+	}
+	else
+	{
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, srcVk->GetDefaultLayout());
+		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
+	}
 	PassProfileEndPass();
 }
 

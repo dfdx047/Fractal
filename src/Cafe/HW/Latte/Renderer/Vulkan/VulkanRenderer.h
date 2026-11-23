@@ -739,9 +739,12 @@ private:
 	// buffers can be found without vkGetFenceStatus (which blocks until the GPU is done on Turnip/KGSL)
 	bool m_isTurnip{false};
 	bool m_isPanVK{false};
+	bool m_isMali{false};
+	bool m_fragOnlyBarriers{false};
 	uint32 m_gpuFamilyTag{0};
 public:
 	uint32 GetGpuFamilyTag() const { return m_gpuFamilyTag; }
+	bool IsMali() const { return m_isMali; }
 private:
 	// streamout through VK_EXT_transform_feedback instead of storage buffer writes from the vertex shader. Drivers without
 	// vertexPipelineStoresAndAtomics (the Mali vendor driver) can't do the latter: the writes were dropped and games that build
@@ -978,7 +981,7 @@ private:
 
 		IMAGE_READ			= 0x20,
 		IMAGE_WRITE			= 0x40,
-
+		IMAGE_READ_FRAG		= 0x200,
 	};
 
 	template<uint32 TSyncOp>
@@ -1041,6 +1044,18 @@ private:
 		if constexpr ((TSyncOp & IMAGE_READ) != 0)
 		{
 			stages |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+			accessFlags |= VK_ACCESS_SHADER_READ_BIT;
+
+			stages |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+			accessFlags |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+
+			stages |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+			accessFlags |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+		}
+
+		if constexpr ((TSyncOp & IMAGE_READ_FRAG) != 0)
+		{
+			stages |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 			accessFlags |= VK_ACCESS_SHADER_READ_BIT;
 
 			stages |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
