@@ -216,6 +216,27 @@ void VulkanRenderer::DetermineVendor()
 	// Turnip for Adreno 8xx (Steven's Gen8 V39, Mesa 27.0-devel) can't compile fmadz, which NIR makes from the strict multiply
 	m_strictMulBits = m_isTurnip && std::string_view(properties.properties.deviceName).starts_with("Adreno (TM) 8");
 
+	// Tag GPU family so transferable *_vkpipeline.bin from an incompatible GPU family
+	// (e.g. Adreno 6xx -> Adreno 8xx where Turnip Gen8 / Qualcomm crashes in vkCreateGraphicsPipelines)
+	// is safely rebuilt without touching *_shaders.bin.
+	uint32 familyTag = properties.properties.vendorID;
+	std::string_view devName(properties.properties.deviceName);
+	if (properties.properties.vendorID == 0x5143)
+	{
+		if (auto pos = devName.find("Adreno"); pos != std::string_view::npos)
+		{
+			for (size_t i = pos + 6; i < devName.size(); ++i)
+			{
+				if (devName[i] >= '1' && devName[i] <= '9')
+				{
+					familyTag = (familyTag << 8) | (uint32)(devName[i] - '0');
+					break;
+				}
+			}
+		}
+	}
+	m_gpuFamilyTag = familyTag;
+
 	cemuLog_log(LogType::Force, "Using GPU: {}", properties.properties.deviceName);
 
 	if (m_featureControl.deviceExtensions.driver_properties)
@@ -5878,7 +5899,7 @@ void VKRObjectSampler::DestroyCache()
 	s_samplerCache.clear();
 }
 
-VKRObjectRenderPass::VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint32 colorAttachmentCount, bool depthStoreNone, VkImageAspectFlags depthClearAspects)
+VKRObjectRenderPass::VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint32 colorAttachmentCount, bool depthStoreNone, VkImageAspectFlags depthClearAspects, bool discardLoad)
 {
 	VulkanRenderer* vkRenderer = VulkanRenderer::GetInstance();
 	bool useAttachmentFeedbackLoop = vkRenderer->UseAttachmentFeedbackLoop();
@@ -5922,7 +5943,7 @@ VKRObjectRenderPass::VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint3
 		VkAttachmentDescription entry{};
 		entry.format = attachmentInfo.colorAttachment[i].format;
 		entry.samples = VK_SAMPLE_COUNT_1_BIT;
-		entry.loadOp = VkDiagAttachmentOps::Get().colorLoad;
+		entry.loadOp = discardLoad ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VkDiagAttachmentOps::Get().colorLoad;
 		entry.storeOp = VkDiagAttachmentOps::Get().colorStore;
 		entry.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 		entry.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -5950,7 +5971,7 @@ VKRObjectRenderPass::VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint3
 		VkAttachmentDescription entry{};
 		entry.format = attachmentInfo.depthAttachment.format;
 		entry.samples = VK_SAMPLE_COUNT_1_BIT;
-		entry.loadOp = VkDiagAttachmentOps::Get().depthLoad;
+		entry.loadOp = discardLoad ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VkDiagAttachmentOps::Get().depthLoad;
 		entry.storeOp = depthStoreNone ? VK_ATTACHMENT_STORE_OP_NONE_EXT : VkDiagAttachmentOps::Get().depthStore;
 		if (attachmentInfo.depthAttachment.hasStencil)
 		{

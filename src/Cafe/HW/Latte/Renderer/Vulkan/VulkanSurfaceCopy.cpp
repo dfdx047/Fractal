@@ -124,6 +124,7 @@ struct VkCopySurfaceState_t
 	sint32 dstSlice;
 	sint32 width;
 	sint32 height;
+	bool coversFullDst{false};
 };
 
 extern std::atomic_int g_compiling_pipelines;
@@ -138,6 +139,8 @@ uint64 VulkanRenderer::copySurface_getPipelineStateHash(VkCopySurfaceState_t& st
 	h += state.sourceTexture->isDepth ? 0x1111ull : 0;
 	h = std::rotr<uint64>(h, 7);
 	h += state.destinationTexture->isDepth ? 0x1112ull : 0;
+	h = std::rotr<uint64>(h, 7);
+	h += state.coversFullDst ? 0x1113ull : 0;
 	h = std::rotr<uint64>(h, 7);
 
 	return h;
@@ -239,7 +242,7 @@ VKRObjectRenderPass* VulkanRenderer::copySurface_createRenderpass(VkCopySurfaceS
 		attachmentInfo.colorAttachment[0].format = state.destinationTexture->GetFormat();
 	}
 
-	VKRObjectRenderPass* vkObjRenderPass = new VKRObjectRenderPass(attachmentInfo, 1);
+	VKRObjectRenderPass* vkObjRenderPass = new VKRObjectRenderPass(attachmentInfo, 1, false, 0, state.coversFullDst);
 
 	return vkObjRenderPass;
 }
@@ -599,6 +602,9 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	dstImageSubresource.mipLevel = texDstMip;
 	dstImageSubresource.layerCount = 1;
 
+	sint32 dstEffectiveWidth, dstEffectiveHeight;
+	dstTextureVk->GetEffectiveSize(dstEffectiveWidth, dstEffectiveHeight, texDstMip);
+
 	VkCopySurfaceState_t copySurfaceState;
 	copySurfaceState.sourceTexture = srcTextureVk;
 	copySurfaceState.srcSlice = texSrcSlice;
@@ -608,6 +614,7 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	copySurfaceState.dstMip = texDstMip;
 	copySurfaceState.width = effectiveCopyWidth;
 	copySurfaceState.height = effectiveCopyHeight;
+	copySurfaceState.coversFullDst = (effectiveCopyWidth >= dstEffectiveWidth && effectiveCopyHeight >= dstEffectiveHeight);
 
 	CopySurfacePipelineInfo* copySurfacePipelineInfo = copySurface_getOrCreateGraphicsPipeline(copySurfaceState);
 
@@ -617,9 +624,6 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 
 	// get descriptor set
 	VKRObjectDescriptorSet* vkObjDescriptorSet = surfaceCopy_getOrCreateDescriptorSet(copySurfaceState, copySurfacePipelineInfo);
-	
-	sint32 dstEffectiveWidth, dstEffectiveHeight;
-	dstTextureVk->GetEffectiveSize(dstEffectiveWidth, dstEffectiveHeight, texDstMip);
 
 	sint32 srcEffectiveWidth, srcEffectiveHeight;
 	srcTextureVk->GetEffectiveSize(srcEffectiveWidth, srcEffectiveHeight, texSrcMip);

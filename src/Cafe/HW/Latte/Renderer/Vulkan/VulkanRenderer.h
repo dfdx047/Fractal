@@ -739,6 +739,10 @@ private:
 	// buffers can be found without vkGetFenceStatus (which blocks until the GPU is done on Turnip/KGSL)
 	bool m_isTurnip{false};
 	bool m_isPanVK{false};
+	uint32 m_gpuFamilyTag{0};
+public:
+	uint32 GetGpuFamilyTag() const { return m_gpuFamilyTag; }
+private:
 	// streamout through VK_EXT_transform_feedback instead of storage buffer writes from the vertex shader. Drivers without
 	// vertexPipelineStoresAndAtomics (the Mali vendor driver) can't do the latter: the writes were dropped and games that build
 	// geometry with streamout drew garbage (black patches over the yarn in Yoshi's Woolly World). Tunable so_xfb: -1 automatic,

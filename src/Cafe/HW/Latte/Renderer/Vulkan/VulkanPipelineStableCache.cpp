@@ -57,9 +57,11 @@ uint32 VulkanPipelineStableCache::BeginLoading(uint64 cacheTitleId)
 		compileThread.detach();
 	}
 
-	// open cache file or create it
+	// open cache file or create it (tagged by GPU family so cross-family pipelines don't crash the driver compiler)
 	cemu_assert_debug(s_cache == nullptr);
-	s_cache = FileCache::Open(pathCacheFile, true, LatteShaderCache_getPipelineCacheExtraVersion(cacheTitleId));
+	const uint32 gpuFamilyTag = VulkanRenderer::GetInstance()->GetGpuFamilyTag();
+	const uint32 cacheExtraVersion = LatteShaderCache_getPipelineCacheExtraVersion(cacheTitleId) ^ (gpuFamilyTag * 2654435761u);
+	s_cache = FileCache::Open(pathCacheFile, true, cacheExtraVersion);
 	if (!s_cache)
 	{
 		cemuLog_log(LogType::Force, "Failed to open or create Vulkan pipeline cache file: {}", _pathToUtf8(pathCacheFile));
