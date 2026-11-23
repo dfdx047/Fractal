@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -35,12 +36,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,22 +54,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,9 +91,15 @@ import dev.dfd.fractal.common.ui.icons.FractalIcons
 import dev.dfd.fractal.common.ui.localization.tr
 import dev.dfd.fractal.common.ui.theme.BackgroundKind
 import dev.dfd.fractal.common.ui.theme.FractalTheme
+import dev.dfd.fractal.common.ui.theme.SurfaceKind
 import dev.dfd.fractal.common.ui.theme.themedPanel
 import dev.dfd.fractal.games.GameIcons
 import dev.dfd.fractal.nativeinterface.NativeGameTitles.Game
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** What a library view can do with a game. */
 class LibraryActions(
@@ -92,7 +111,7 @@ class LibraryActions(
 
 /** The game's title art, or the Fractal mark when the title has no icon. */
 @Composable
-fun GameArt(game: Game, modifier: Modifier = Modifier, blurred: Boolean = false) {
+fun GameArt(game: Game, modifier: Modifier = Modifier, blurred: Boolean = false, blurRadius: Dp = 18.dp) {
     val icon = game.icon
     Box(modifier.background(FractalTheme.colors.surfaceHigh), contentAlignment = Alignment.Center) {
         if (icon != null) {
@@ -100,7 +119,7 @@ fun GameArt(game: Game, modifier: Modifier = Modifier, blurred: Boolean = false)
                 icon,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(if (blurred) Modifier.blur(18.dp) else Modifier),
+                modifier = Modifier.fillMaxSize().then(if (blurred && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
             )
         } else if (!blurred) {
             SierpinskiMark(Modifier.fillMaxSize(0.45f), color = FractalTheme.colors.textSecondary.copy(alpha = 0.5f))
@@ -246,112 +265,338 @@ fun LibraryCarousel(
     entryFocus: FocusRequester,
     contentPadding: PaddingValues,
 ) {
-    val tokens = FractalTheme.tokens
     val game = selected ?: games.firstOrNull() ?: return
     val status by rememberGameStatus(game)
-    val listState = rememberLazyListState()
-    LaunchedEffect(game) {
-        val index = games.indexOf(game)
-        if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index })
-            listState.animateScrollToItem(index)
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // sizes follow the available height: the Odin 2 Mini leaves ~350 dp under the top bar
-        val compact = maxHeight < 420.dp
-        val selectedSide = if (compact) 132.dp else 196.dp
-        val otherSide = if (compact) 92.dp else 132.dp
-        // console style: the focused game's art fills the screen behind the row.
-        // themes that already show game art as the background don't draw it twice
-        if (tokens.background != BackgroundKind.GAME_ART) {
-            Crossfade(game, label = "carousel art") { g ->
-                Box(Modifier.fillMaxSize()) {
-                    GameArt(g, Modifier.fillMaxSize(), blurred = true)
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.35f),
-                                1f to Color.Black.copy(alpha = 0.85f),
-                            )
-                        )
-                    )
-                }
-            }
+    val initialIndex = remember(games) { games.indexOf(game).coerceAtLeast(0) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val snapFling = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Center)
+    val scope = rememberCoroutineScope()
+
+    // Touch scrolling: keep the centered game selected as the user swipes through the carousel
+    LaunchedEffect(listState, games) {
+        snapshotFlow {
+            if (!listState.isScrollInProgress) return@snapshotFlow null
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@snapshotFlow null
+            val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            visible.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - viewportCenter)
+            }?.index
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding)) {
+            .mapNotNull { it }
+            .distinctUntilChanged()
+            .filter { it in games.indices }
+            .collect { index ->
+                actions.focus(games[index])
+            }
+    }
+
+    // Gamepad navigation (or selection restored from another screen): scroll to keep it centered
+    LaunchedEffect(game) {
+        if (listState.isScrollInProgress) return@LaunchedEffect
+        val index = games.indexOf(game)
+        if (index >= 0) {
+            listState.animateScrollToItem(index)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val portrait = maxHeight > maxWidth || maxWidth < 600.dp
+        val availHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()).coerceAtLeast(240.dp)
+        // Landscape uses a sleek bottom bar (info on left, actions on right), freeing much more height for big covers
+        val selectedSide = when {
+            portrait -> (maxWidth * 0.68f).coerceIn(230.dp, 280.dp)
+            else -> (availHeight - 108.dp).coerceIn(158.dp, 240.dp)
+        }
+        // Center the first and last covers in the viewport so swiping can select every game
+        val carouselHorizontalPad = ((maxWidth - selectedSide) / 2).coerceAtLeast(16.dp)
+        // Negative spacing stacks covers one behind another (Xbox 360 NXE style) using zIndex
+        val itemSpacing = -(selectedSide * if (portrait) 0.18f else 0.22f)
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (portrait) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+            horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            if (portrait) {
+                Spacer(Modifier.height(10.dp))
+            } else {
+                Spacer(Modifier.weight(0.45f))
+            }
             LazyRow(
                 state = listState,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalAlignment = Alignment.Bottom,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                modifier = Modifier.fillMaxWidth().height(selectedSide + 20.dp),
+                flingBehavior = snapFling,
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(horizontal = carouselHorizontalPad, vertical = if (portrait) 18.dp else 14.dp),
+                modifier = Modifier.fillMaxWidth().height(selectedSide + if (portrait) 40.dp else 32.dp),
             ) {
-                items(games, key = { it.path }) { g ->
+                itemsIndexed(games, key = { _, g -> g.path }) { index, g ->
+                    val isCurrent = g == game
                     CarouselTile(
                         game = g,
-                        side = if (g == game) selectedSide else otherSide,
-                        isSelected = g == game,
+                        index = index,
+                        listState = listState,
+                        side = selectedSide,
+                        isSelected = isCurrent,
                         actions = actions,
-                        focusRequester = if (g == game) entryFocus else null,
+                        focusRequester = if (isCurrent) entryFocus else null,
+                        onSelect = {
+                            actions.focus(g)
+                            scope.launch { listState.animateScrollToItem(index) }
+                        },
                     )
                 }
             }
-            Spacer(Modifier.height(if (compact) 6.dp else 20.dp))
-            Text(
-                game.name ?: "",
-                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusChip(regionName(game.region), icon = FractalIcons.Globe)
-                if (game.minutesPlayed > 0)
-                    StatusChip(tr("{0} played", formatPlaytime(game.minutesPlayed)), icon = GameIcons.Clock)
-                game.lastPlayedDate?.let { StatusChip(tr("Last played: {0}", formatLastPlayed(it))) }
-                status?.let { s ->
-                    StatusChip(s.driver, icon = FractalIcons.Chip)
-                    if (s.activeGraphicPacks > 0)
-                        StatusChip(tr("{0} graphic packs", s.activeGraphicPacks), icon = FractalIcons.Layers, highlight = true)
-                    if (s.hasCustomProfile)
-                        StatusChip(tr("Own configuration"), icon = FractalIcons.Tune, highlight = true)
+
+            if (portrait) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        game.name ?: "",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        StatusChip(regionName(game.region), icon = FractalIcons.Globe)
+                        if (game.minutesPlayed > 0)
+                            StatusChip(tr("{0} played", formatPlaytime(game.minutesPlayed)), icon = GameIcons.Clock)
+                        game.lastPlayedDate?.let { StatusChip(tr("Last played: {0}", formatLastPlayed(it))) }
+                        status?.let { s ->
+                            StatusChip(s.driver, icon = FractalIcons.Chip)
+                            if (s.activeGraphicPacks > 0)
+                                StatusChip(tr("{0} graphic packs", s.activeGraphicPacks), icon = FractalIcons.Layers, highlight = true)
+                            if (s.hasCustomProfile)
+                                StatusChip(tr("Own configuration"), icon = FractalIcons.Tune, highlight = true)
+                        }
+                        if (game.isFavorite) StatusChip(tr("Favorite"), icon = FractalIcons.Star)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        FractalButton(tr("Play"), onClick = { actions.play(game) }, icon = FractalIcons.Play, primary = true)
+                        FractalButton(tr("Configure game"), onClick = { actions.configure(game) }, icon = FractalIcons.Tune)
+                        Box(Modifier.clip(FractalTheme.shapes.button).background(FractalTheme.colors.surfaceHigh)) {
+                            FractalIconButton(FractalIcons.More, tr("More"), onClick = { actions.openMenu(game) })
+                        }
+                    }
                 }
-                if (game.isFavorite) StatusChip(tr("Favorite"), icon = FractalIcons.Star)
-            }
-            Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                FractalButton(tr("Play"), onClick = { actions.play(game) }, icon = FractalIcons.Play, primary = true)
-                FractalButton(tr("Configure game"), onClick = { actions.configure(game) }, icon = FractalIcons.Tune)
-                // the button sits on the dark game art: give it the buttons' fill, or a light theme's
-                // dark icon disappears on it
-                Box(Modifier.clip(FractalTheme.shapes.button).background(FractalTheme.colors.surfaceHigh)) {
-                    FractalIconButton(FractalIcons.More, tr("More"), onClick = { actions.openMenu(game) })
+            } else {
+                // Compact console-style footer bar in landscape: title + metadata on left, action buttons on right
+                Spacer(Modifier.weight(0.55f))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            game.name ?: "",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val metaLine = buildList {
+                            add(regionName(game.region))
+                            if (game.minutesPlayed > 0) add(formatPlaytime(game.minutesPlayed, compact = true))
+                            game.lastPlayedDate?.let { add(formatLastPlayed(it)) }
+                            status?.let { s ->
+                                add(s.driver)
+                                if (s.activeGraphicPacks > 0) add(tr("{0} graphic packs", s.activeGraphicPacks))
+                                if (s.hasCustomProfile) add(tr("Own configuration"))
+                            }
+                            if (game.isFavorite) add(tr("Favorite"))
+                        }.joinToString("  ·  ")
+                        Text(
+                            metaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FractalButton(tr("Play"), onClick = { actions.play(game) }, icon = FractalIcons.Play, primary = true)
+                        Box(Modifier.clip(FractalTheme.shapes.button).background(FractalTheme.colors.surfaceHigh)) {
+                            FractalIconButton(FractalIcons.Tune, tr("Configure game"), onClick = { actions.configure(game) })
+                        }
+                        Box(Modifier.clip(FractalTheme.shapes.button).background(FractalTheme.colors.surfaceHigh)) {
+                            FractalIconButton(FractalIcons.More, tr("More"), onClick = { actions.openMenu(game) })
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CarouselTile(game: Game, side: Dp, isSelected: Boolean, actions: LibraryActions, focusRequester: FocusRequester?) {
+private fun CarouselTile(
+    game: Game,
+    index: Int,
+    listState: LazyListState,
+    side: Dp,
+    isSelected: Boolean,
+    actions: LibraryActions,
+    focusRequester: FocusRequester?,
+    onSelect: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val animatedSide by animateDpAsState(side, label = "tile size")
+    val colors = FractalTheme.colors
     val shape = FractalTheme.shapes.cover
+
+    // Continuous signed distance from viewport center (0 = centered, ±1 = 1st behind, ±2 = 2nd behind, ±3 = fading edge)
+    val signedDist by remember(index, isSelected) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            if (item == null) {
+                if (isSelected) 0f else 3.2f
+            } else {
+                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                val itemCenter = item.offset + item.size / 2f
+                val step = (item.size * 0.78f).coerceAtLeast(1f)
+                ((itemCenter - viewportCenter) / step).coerceIn(-3.5f, 3.5f)
+            }
+        }
+    }
+    val dist = abs(signedDist)
+    val surfaceKind = FractalTheme.surface.kind
+    val isGlassTheme = surfaceKind == SurfaceKind.GLASS || surfaceKind == SurfaceKind.DARK_GLASS
+
+    // Immediate left/right neighbors (dist ~ 1) stay clearly visible behind a frosted glass blur;
+    // covers further back dissolve deeper into frosted glass & fade out
+    val focusProgress = (1f - (dist / 1.15f).coerceIn(0f, 1f))
+    val blurProgress = ((dist - 0.22f) / 1.78f).coerceIn(0f, 1f)
+    val maxBlur = if (isGlassTheme) 22f else 14f
+    val tileBlurDp = (blurProgress * maxBlur).dp
+
+    // Xbox 360 style depth stack: immediate neighbors clearly visible (0.88), 2nd back semi-visible (0.52), edges fade out
+    val tileScale = (1f - dist * 0.14f).coerceIn(0.56f, 1f)
+    val tileAlpha = when {
+        dist <= 1f -> 1f - dist * 0.12f
+        dist <= 2f -> 0.88f - (dist - 1f) * 0.36f
+        else -> (0.52f - (dist - 2f) * 0.42f).coerceAtLeast(0.06f)
+    }
+    val glowStrength = ((focusProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val unfocus = blurProgress
+    val accentColor = colors.accent
+
     Box(
         Modifier
-            .size(animatedSide)
+            .zIndex(10f - dist)
+            .size(side)
+            .graphicsLayer {
+                scaleX = tileScale
+                scaleY = tileScale
+                alpha = tileAlpha
+                rotationY = (-signedDist * 14f).coerceIn(-28f, 28f)
+                cameraDistance = 12f * density
+            }
+            .drawBehind {
+                if (glowStrength > 0.02f) {
+                    val glowRadius = size.maxDimension * 0.86f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to accentColor.copy(alpha = 0.58f * glowStrength),
+                            0.45f to accentColor.copy(alpha = 0.24f * glowStrength),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width / 2f, size.height / 2f),
+                            radius = glowRadius,
+                        ),
+                        radius = glowRadius,
+                        center = Offset(size.width / 2f, size.height / 2f),
+                    )
+                }
+            }
             .focusRing(focused, shape, sfx = MenuSfx.COVER)
+            .then(
+                when {
+                    glowStrength > 0.05f -> Modifier.border(
+                        width = 2.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.75f * glowStrength),
+                                accentColor.copy(alpha = 0.90f * glowStrength),
+                                accentColor.copy(alpha = 0.65f * glowStrength),
+                            )
+                        ),
+                        shape = shape,
+                    )
+                    else -> Modifier.border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = (0.16f + unfocus * 0.14f).coerceAtMost(0.32f)),
+                        shape = shape,
+                    )
+                }
+            )
             .clip(shape)
-            .gameItem(game, actions, interaction, focusRequester),
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { if (it.isFocused) actions.focus(game) }
+            .gamepadConfirm { MenuSounds.play(MenuSfx.CONFIRM); actions.play(game) }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onLongClick = { MenuSounds.play(MenuSfx.CONFIRM); actions.openMenu(game) },
+                onClick = {
+                    if (isSelected) {
+                        MenuSounds.play(MenuSfx.CONFIRM)
+                        actions.play(game)
+                    } else {
+                        MenuSounds.play(MenuSfx.COVER)
+                        onSelect()
+                    }
+                },
+            ),
     ) {
-        GameArt(game, Modifier.fillMaxSize())
-        if (!isSelected) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        GameArt(game, Modifier.fillMaxSize(), blurred = tileBlurDp > 0.5.dp, blurRadius = tileBlurDp)
+        if (unfocus > 0.05f) {
+            // Frosted glass sheen over blurred side covers: preserves vivid blurred colors like frosted glass
+            val veilAlpha = if (isGlassTheme) 0.22f * unfocus else 0.14f * unfocus
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = veilAlpha * 1.15f),
+                        0.45f to Color.White.copy(alpha = veilAlpha * 0.45f),
+                        1.0f to Color.Black.copy(alpha = (if (isGlassTheme) 0.22f else 0.34f) * unfocus),
+                    )
+                )
+            )
+        }
     }
 }
 

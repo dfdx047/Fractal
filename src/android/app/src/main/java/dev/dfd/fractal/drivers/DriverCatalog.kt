@@ -43,12 +43,14 @@ data class DriverSource(
 
 /**
  * Turnip zips only (these repos also publish Qualcomm proprietary packs). A8xx builds are marked
- * "a8xx"/"gen8" in the name; the others target A6xx/A7xx. OneUI variants only on Samsung.
+ * "a8xx"/"gen8" in the name; the others target A6xx/A7xx. OneUI variants are shown on Samsung and
+ * on Adreno 7xx (e.g. Snapdragon 8 Gen 2 / Adreno 740 devices that need enable_tp_ubwc_flag_hint=1).
  */
 private fun turnipFor(name: String, gpu: Gpu): Boolean {
     val n = name.lowercase()
     if (!n.endsWith(".zip") || "turnip" !in n) return false
-    if ("oneui" in n && !Build.MANUFACTURER.equals("samsung", ignoreCase = true)) return false
+    val allowOneUi = Build.MANUFACTURER.equals("samsung", ignoreCase = true) || gpu.adrenoGeneration == 7
+    if ("oneui" in n && !allowOneUi) return false
     val gen8Build = "a8xx" in n || "gen8" in n
     val generation = gpu.adrenoGeneration ?: return !gen8Build
     return if (generation >= 8) gen8Build else !gen8Build

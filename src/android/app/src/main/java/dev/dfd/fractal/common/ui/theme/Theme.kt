@@ -24,6 +24,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.dfd.fractal.common.settings.AppSettingsStore
@@ -58,17 +61,87 @@ fun rememberGuiSettings(): State<GuiSettings?> {
 }
 
 @Composable
-fun fractalTokens(themeId: FractalThemeId): FractalTokens {
-    if (themeId != FractalThemeId.MATERIAL_YOU)
-        return staticTokensFor(themeId)
-    val dark = isSystemInDarkTheme()
-    val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val context = LocalContext.current
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+fun fractalTokens(
+    themeId: FractalThemeId,
+    glassBlurIntensity: Int = 60,
+    glassTransparency: Int = 70,
+    customAccentColor: Long? = null,
+): FractalTokens {
+    val base = if (themeId != FractalThemeId.MATERIAL_YOU) {
+        staticTokensFor(themeId)
     } else {
-        if (dark) darkColorScheme() else lightColorScheme()
+        val dark = isSystemInDarkTheme()
+        val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val context = LocalContext.current
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            if (dark) darkColorScheme() else lightColorScheme()
+        }
+        materialYouTokens(scheme, dark)
     }
-    return materialYouTokens(scheme, dark)
+    val glassAdjusted = when (themeId) {
+        FractalThemeId.LIQUID_GLASS -> {
+            val blurDp = (glassBlurIntensity.coerceIn(0, 100) / 100f * 42f).dp
+            val opacityFactor = (100 - glassTransparency.coerceIn(0, 100)) / 100f
+            val fillAlpha = (0.04f + opacityFactor * 0.34f).coerceIn(0.04f, 0.38f)
+            val highAlpha = (fillAlpha + 0.06f).coerceIn(0.08f, 0.46f)
+            val selAlpha = (fillAlpha + 0.12f).coerceIn(0.14f, 0.54f)
+            val fill = base.surface.fill.copy(alpha = fillAlpha)
+            base.copy(
+                colors = base.colors.copy(
+                    surface = fill,
+                    surfaceHigh = base.colors.surfaceHigh.copy(alpha = highAlpha),
+                    selected = base.colors.selected.copy(alpha = selAlpha),
+                ),
+                surface = base.surface.copy(
+                    fill = fill,
+                    backdropBlur = blurDp,
+                ),
+            )
+        }
+
+        FractalThemeId.BLUR -> {
+            val blurDp = (glassBlurIntensity.coerceIn(0, 100) / 100f * 42f).dp
+            val opacityFactor = (100 - glassTransparency.coerceIn(0, 100)) / 100f
+            val fillAlpha = (0.12f + opacityFactor * 0.72f).coerceIn(0.12f, 0.84f)
+            val highAlpha = (fillAlpha + 0.10f).coerceIn(0.20f, 0.90f)
+            val fill = base.surface.fill.copy(alpha = fillAlpha)
+            base.copy(
+                colors = base.colors.copy(
+                    surface = fill,
+                    surfaceHigh = base.colors.surfaceHigh.copy(alpha = highAlpha),
+                ),
+                surface = base.surface.copy(
+                    fill = fill,
+                    backdropBlur = blurDp,
+                ),
+            )
+        }
+
+        else -> base
+    }
+    if (customAccentColor == null) return glassAdjusted
+    val accent = Color(customAccentColor)
+    val onAccent = if (accent.luminance() > 0.55f) Color(0xFF100F16) else Color.White
+    val accentBrush = if (themeId == FractalThemeId.SYNTHWAVE) {
+        val shifted = Color(
+            red = (accent.red * 0.65f + 0.25f).coerceIn(0f, 1f),
+            green = (accent.green * 0.65f + 0.15f).coerceIn(0f, 1f),
+            blue = (accent.blue * 0.65f + 0.35f).coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+        Brush.linearGradient(listOf(accent, shifted))
+    } else {
+        null
+    }
+    return glassAdjusted.copy(
+        colors = glassAdjusted.colors.copy(
+            accent = accent,
+            onAccent = onAccent,
+            accentBrush = accentBrush,
+            focusRing = if (themeId == FractalThemeId.MATERIAL_YOU) accent else glassAdjusted.colors.focusRing,
+        )
+    )
 }
 
 private fun FractalTokens.toMaterialColorScheme(): ColorScheme {
@@ -134,9 +207,12 @@ private fun FractalTokens.toMaterialShapes(): Shapes = when (shapes.card) {
 @Composable
 fun FractalTheme(
     themeId: FractalThemeId,
+    glassBlurIntensity: Int = 60,
+    glassTransparency: Int = 70,
+    customAccentColor: Long? = null,
     content: @Composable () -> Unit,
 ) {
-    val tokens = fractalTokens(themeId)
+    val tokens = fractalTokens(themeId, glassBlurIntensity, glassTransparency, customAccentColor)
     val colorScheme = remember(tokens) { tokens.toMaterialColorScheme() }
     val shapes = remember(tokens) { tokens.toMaterialShapes() }
     val typography = remember { fractalTypography() }

@@ -101,13 +101,15 @@ fun Modifier.fractalSurface(
             val outline = shape.createOutline(size, layoutDirection, this)
             if (blurLayer != null && backdrop != null) {
                 val radius = style.backdropBlur.toPx()
-                blurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                blurLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
-                    val offset = backdrop.origin - position
-                    translate(offset.x, offset.y) { drawLayer(backdrop.layer) }
+                if (radius > 0.5f) {
+                    blurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                    blurLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
+                        val offset = backdrop.origin - position
+                        translate(offset.x, offset.y) { drawLayer(backdrop.layer) }
+                    }
+                    val clip = Path().apply { addOutline(outline) }
+                    clipPath(clip) { drawLayer(blurLayer) }
                 }
-                val clip = Path().apply { addOutline(outline) }
-                clipPath(clip) { drawLayer(blurLayer) }
             }
             drawOutline(outline, fill)
             if (style.topHighlight.alpha > 0f) {

@@ -81,7 +81,9 @@ import dev.dfd.fractal.common.ui.theme.WallpaperId
 import dev.dfd.fractal.common.ui.theme.fractalSurface
 import dev.dfd.fractal.common.ui.theme.rememberGuiSettings
 import dev.dfd.fractal.common.ui.theme.themedPanel
+import dev.dfd.fractal.settings.appearance.AccentColorPicker
 import dev.dfd.fractal.settings.appearance.EconomyToggle
+import dev.dfd.fractal.settings.appearance.GlassTuningControls
 import dev.dfd.fractal.settings.appearance.LibraryViewPicker
 import dev.dfd.fractal.settings.appearance.ThemePicker
 import dev.dfd.fractal.settings.appearance.WallpaperPicker
@@ -140,35 +142,24 @@ fun WelcomeScreen(navigation: WelcomeNavigation) {
     // handhelds are short and wide (Odin 2 Mini: ~830x420 dp) or square (RG Cube): keep it compact
     val wide = LocalConfiguration.current.screenWidthDp >= 700
     CompositionLocalProvider(LocalScreenFocus provides focus) {
-    // each step starts with the focus on its first item
-    Row(
-        Modifier.fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-            .screenFocusContainer(focus, stepIndex)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // left: brand and progress (hidden on narrow screens)
-        if (wide) {
-            Column(Modifier.width(190.dp).padding(top = 6.dp, start = 6.dp)) {
-                FractalWordmark()
-                Spacer(Modifier.height(20.dp))
-                Step.entries.forEachIndexed { index, s ->
-                    StepMarker(stepTitle(s), index = index, current = stepIndex)
-                }
-            }
+        val nextButton: @Composable () -> Unit = {
+            FractalButton(
+                if (step == Step.DONE) tr("Go to library") else tr("Next"),
+                onClick = { next() },
+                icon = if (step == Step.DONE) FractalIcons.Check else FractalIcons.Next,
+                primary = true,
+            )
         }
-        // right: the step
-        Column(Modifier.weight(1f).fillMaxSize().themedPanel().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        val stepContent: @Composable ColumnScope.() -> Unit = {
             AnimatedContent(
                 targetState = step,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 modifier = Modifier.weight(1f),
                 label = "welcome step",
             ) { s ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        if (wide) stepTitle(s) else "${stepIndex + 1}/${Step.entries.size}  ${stepTitle(s)}",
+                        stepTitle(s),
                         style = MaterialTheme.typography.titleLarge,
                         color = FractalTheme.colors.text,
                     )
@@ -183,39 +174,102 @@ fun WelcomeScreen(navigation: WelcomeNavigation) {
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            val nextButton: @Composable () -> Unit = {
-                FractalButton(
-                    if (step == Step.DONE) tr("Go to library") else tr("Next"),
-                    onClick = { next() },
-                    icon = if (step == Step.DONE) FractalIcons.Check else FractalIcons.Next,
-                    primary = true,
-                )
-            }
-            // phones in portrait and the panel next to the steps on ~700-800 dp wide handhelds: four
-            // buttons in Portuguese or Spanish don't fit one row, so "Skip setup" gets a row of its own
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compactFooter = maxWidth < 560.dp
-                if (compactFooter && step != Step.DONE) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (stepIndex > 0) FractalIconButton(FractalIcons.Back, tr("Back"), { stepIndex-- })
-                            Spacer(Modifier.weight(1f))
-                            FractalButton(tr("Skip setup"), onClick = { finish() })
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Spacer(Modifier.weight(1f))
-                            FractalButton(tr("Skip"), onClick = { next() })
-                            nextButton()
+        }
+
+        if (wide) {
+            // Landscape / tablets: sidebar on the left, step panel on the right
+            Row(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .screenFocusContainer(focus, stepIndex)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(Modifier.width(190.dp).padding(top = 6.dp, start = 6.dp)) {
+                    FractalWordmark()
+                    Spacer(Modifier.height(20.dp))
+                    Step.entries.forEachIndexed { index, s ->
+                        StepMarker(stepTitle(s), index = index, current = stepIndex)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxSize().themedPanel().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    stepContent()
+                    Spacer(Modifier.height(10.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val compactFooter = maxWidth < 560.dp
+                        if (compactFooter && step != Step.DONE) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (stepIndex > 0) FractalIconButton(FractalIcons.Back, tr("Back"), { stepIndex-- })
+                                    Spacer(Modifier.weight(1f))
+                                    FractalButton(tr("Skip setup"), onClick = { finish() })
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Spacer(Modifier.weight(1f))
+                                    FractalButton(tr("Skip"), onClick = { next() })
+                                    nextButton()
+                                }
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (stepIndex > 0) FractalIconButton(FractalIcons.Back, tr("Back"), { stepIndex-- })
+                                Spacer(Modifier.weight(1f))
+                                if (step != Step.DONE) {
+                                    FractalButton(tr("Skip setup"), onClick = { finish() })
+                                    FractalButton(tr("Skip"), onClick = { next() })
+                                }
+                                nextButton()
+                            }
                         }
                     }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (stepIndex > 0) FractalIconButton(FractalIcons.Back, tr("Back"), { stepIndex-- })
+                }
+            }
+        } else {
+            // Portrait phones: brand + skip header, segmented progress bar, step panel and single-row footer
+            Column(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom))
+                    .screenFocusContainer(focus, stepIndex)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FractalWordmark()
+                    Spacer(Modifier.weight(1f))
+                    if (step != Step.DONE) {
+                        androidx.compose.material3.TextButton(onClick = { finish() }) {
+                            Text(
+                                tr("Skip setup"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = FractalTheme.colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+                PortraitStepProgress(current = stepIndex, total = Step.entries.size)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .themedPanel()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    stepContent()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (stepIndex > 0) {
+                            FractalIconButton(FractalIcons.Back, tr("Back"), { stepIndex-- })
+                        }
                         Spacer(Modifier.weight(1f))
                         if (step != Step.DONE) {
-                            FractalButton(tr("Skip setup"), onClick = { finish() })
                             FractalButton(tr("Skip"), onClick = { next() })
                         }
                         nextButton()
@@ -224,6 +278,39 @@ fun WelcomeScreen(navigation: WelcomeNavigation) {
             }
         }
     }
+}
+
+@Composable
+private fun PortraitStepProgress(current: Int, total: Int) {
+    val colors = FractalTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (index in 0 until total) {
+                val active = index == current
+                val done = index < current
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(FractalTheme.shapes.chip)
+                        .background(
+                            when {
+                                active -> colors.accent
+                                done -> colors.accent.copy(alpha = 0.45f)
+                                else -> colors.border
+                            }
+                        )
+                )
+            }
+        }
+        Text(
+            "${current + 1} / $total",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -291,6 +378,8 @@ private fun AppearanceStep() {
     Body(tr("Changes apply right away, so this screen is the preview."))
     SectionTitle(tr("Theme"))
     ThemePicker(gui.theme) { id -> scope.launch { updateGuiSettings { it.copy(theme = id) } } }
+    AccentColorPicker(gui.customAccentColor) { argb -> scope.launch { updateGuiSettings { it.copy(customAccentColor = argb) } } }
+    GlassTuningControls(gui) { block -> scope.launch { updateGuiSettings(block) } }
     SectionTitle(tr("Wallpaper"))
     WallpaperPicker(
         current = gui.wallpaper ?: tokens.defaultWallpaper,

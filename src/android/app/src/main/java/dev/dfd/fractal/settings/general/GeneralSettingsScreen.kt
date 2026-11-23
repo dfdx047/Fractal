@@ -70,7 +70,8 @@ fun GeneralSettingsScreen(
         Header(tr("Battery"))
         Toggle(
             label = tr("Save battery"),
-            description = tr("The emulated CPU rests when a game has time to spare: less CPU use, heat and battery drain in light games, but slightly less smooth (the slowest frames a few fps lower). Heavy games are not affected"),
+            description = tr("Reduces CPU use and heat in light games"),
+            helpText = tr("The emulated CPU rests when a game has time to spare: less CPU use, heat and battery drain in light games, but slightly less smooth (the slowest frames a few fps lower). Heavy games are not affected"),
             initialCheckedState = NativeSettings::getSaveBattery,
             onCheckedChanged = NativeSettings::setSaveBattery,
         )

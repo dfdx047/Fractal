@@ -243,4 +243,13 @@ object FractalIcons {
         moveTo(12f, 3f); lineTo(14f, 10f); lineTo(21f, 12f); lineTo(14f, 14f)
         lineTo(12f, 21f); lineTo(10f, 14f); lineTo(3f, 12f); lineTo(10f, 10f); close()
     }
+
+    /** Minimalist question mark for inline setting help. */
+    val Help = icon("help") {
+        moveTo(9.2f, 8.8f)
+        arcTo(2.9f, 2.9f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 13.8f, y1 = 11.2f)
+        lineTo(12f, 12.6f)
+        lineTo(12f, 14.2f)
+        moveTo(12f, 17.5f); lineTo(12f, 17.7f)
+    }
 }

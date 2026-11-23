@@ -42,6 +42,7 @@ import dev.dfd.fractal.common.ui.fractal.dialogHints
 import dev.dfd.fractal.common.ui.fractal.focusOnOpen
 import dev.dfd.fractal.common.ui.fractal.FractalButton
 import dev.dfd.fractal.common.ui.fractal.SettingsCard
+import dev.dfd.fractal.common.ui.fractal.SettingsHelpButton
 import dev.dfd.fractal.common.ui.fractal.SettingsRowDescription
 import dev.dfd.fractal.common.ui.fractal.SettingsRowTitle
 import dev.dfd.fractal.common.ui.fractal.focusRing
@@ -60,6 +61,7 @@ fun SingleSelection(
     isChoiceEnabled: (String) -> Boolean = { true },
     enabled: Boolean = true,
     description: String? = null,
+    helpText: String? = null,
     onChoiceChanged: (String) -> Unit,
 ) {
     SingleSelection(
@@ -71,6 +73,7 @@ fun SingleSelection(
         enabled = enabled,
         isChoiceEnabled = isChoiceEnabled,
         description = description,
+        helpText = helpText,
         onChoiceChanged = onChoiceChanged,
     )
 }
@@ -86,6 +89,7 @@ fun <T> SingleSelection(
     isChoiceEnabled: (T) -> Boolean = { true },
     enabled: Boolean = true,
     description: String? = null,
+    helpText: String? = null,
     onChoiceChanged: (T) -> Unit,
 ) {
     var choice by rememberSaveable { mutableStateOf(initialChoice()) }
@@ -98,6 +102,7 @@ fun <T> SingleSelection(
         enabled = enabled,
         choiceToString = choiceToString,
         description = description,
+        helpText = helpText,
         onChoiceChanged = { newChoice ->
             choice = newChoice
             onChoiceChanged(newChoice)
@@ -119,6 +124,7 @@ fun <T> SingleSelection(
     enabled: Boolean = true,
     isChoiceEnabled: (T) -> Boolean = { true },
     description: String? = null,
+    helpText: String? = null,
     onChoiceChanged: (T) -> Unit,
 ) {
     var showSelectDialog by rememberSaveable { mutableStateOf(false) }
@@ -137,6 +143,9 @@ fun <T> SingleSelection(
                 color = FractalTheme.colors.accent,
             )
             if (!description.isNullOrEmpty()) SettingsRowDescription(description)
+        }
+        if (!helpText.isNullOrEmpty()) {
+            SettingsHelpButton(title = label, helpText = helpText)
         }
         Icon(
             FractalIcons.Next,

@@ -111,7 +111,8 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
         Header(tr("Settings"))
         Toggle(
             label = tr("Enable frame generation"),
-            description = tr("Inserts generated frames between the frames the game renders. TV screen only, forces VSync while it runs. Takes effect the next time a game starts; the other options apply right away and are also in the in-game menu."),
+            description = tr("Generates intermediate frames on the TV screen"),
+            helpText = tr("Inserts generated frames between the frames the game renders. TV screen only, forces VSync while it runs. Takes effect the next time a game starts; the other options apply right away and are also in the in-game menu."),
             checked = enabled,
             enabled = isDllInstalled,
             onCheckedChanged = {
@@ -122,6 +123,8 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
         )
         SingleSelection(
             label = tr("Target frame rate"),
+            description = tr("Adaptive target or fixed multiplier"),
+            helpText = tr("The target frame rate picks the multiplier by itself and backs off when frame generation slows the game down. Pick the refresh rate of your screen, or use a fixed multiplier."),
             choice = targetRate,
             choices = FrameGenTargetRateChoices,
             choiceToString = ::frameGenTargetRateToString,
@@ -146,6 +149,8 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
         )
         SingleSelection(
             label = tr("Motion estimation resolution"),
+            description = tr("Lower values save GPU time"),
+            helpText = tr("A lower motion estimation resolution is the cheapest way to save GPU time."),
             choice = flowScale,
             choices = FrameGenFlowScaleChoices,
             choiceToString = ::frameGenFlowScaleToString,
@@ -155,12 +160,6 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
                 NativeFrameGen.setFlowScale(it)
                 NativeSettings.saveSettings()
             },
-        )
-        Text(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            text = tr("The target frame rate picks the multiplier by itself and backs off when frame generation slows the game down. Pick the refresh rate of your screen, or use a fixed multiplier. A lower motion estimation resolution is the cheapest way to save GPU time."),
-            style = MaterialTheme.typography.bodySmall,
-            color = FractalTheme.colors.textSecondary,
         )
     }
 

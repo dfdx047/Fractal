@@ -64,7 +64,12 @@ fun ThemedContent(
     content: @Composable () -> Unit,
 ) {
     val focusedArt = remember { FocusedGameArt() }
-    FractalTheme(themeId = gui.theme) {
+    FractalTheme(
+        themeId = gui.theme,
+        glassBlurIntensity = gui.glassBlurIntensity,
+        glassTransparency = gui.glassTransparency,
+        customAccentColor = gui.customAccentColor,
+    ) {
         val tokens = FractalTheme.tokens
         CompositionLocalProvider(LocalFocusedGameArt provides focusedArt, LocalGuiSettings provides gui) {
             if (!showBackground) {
@@ -76,7 +81,11 @@ fun ThemedContent(
             BackdropHost(
                 background = {
                     when (tokens.background) {
-                        BackgroundKind.GAME_ART -> GameArtBackground(focusedArt.image, tokens.colors.background)
+                        BackgroundKind.GAME_ART -> GameArtBackground(
+                            art = focusedArt.image,
+                            base = tokens.colors.background,
+                            blurRadiusDp = 8f + (gui.glassBlurIntensity.coerceIn(0, 100) / 100f) * 52f,
+                        )
                         BackgroundKind.WALLPAPER -> {
                             val wallpaper = gui.wallpaper ?: tokens.defaultWallpaper
                             Wallpaper(
@@ -104,7 +113,7 @@ fun ThemedContent(
 }
 
 @Composable
-private fun GameArtBackground(art: ImageBitmap?, base: Color) {
+private fun GameArtBackground(art: ImageBitmap?, base: Color, blurRadiusDp: Float = 48f) {
     Box(Modifier.fillMaxSize().background(base)) {
         Crossfade(targetState = art, animationSpec = tween(450), label = "game art") { image ->
             if (image != null) {
@@ -112,7 +121,7 @@ private fun GameArtBackground(art: ImageBitmap?, base: Color) {
                     bitmap = image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().blur(48.dp),
+                    modifier = Modifier.fillMaxSize().blur(blurRadiusDp.dp),
                 )
             }
         }

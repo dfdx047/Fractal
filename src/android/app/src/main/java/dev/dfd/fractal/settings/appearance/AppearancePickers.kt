@@ -25,11 +25,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -142,23 +145,37 @@ private fun PickerTile(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemePicker(current: FractalThemeId, onSelect: (FractalThemeId) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FractalThemeId.entries.forEach { id ->
-            PickerTile(selected = id == current, onClick = { onSelect(id) }, modifier = Modifier.width(150.dp)) {
-                Column(Modifier.padding(8.dp)) {
-                    ThemeSwatch(id, Modifier.fillMaxWidth().height(64.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Text(themeName(id), style = MaterialTheme.typography.titleSmall, color = FractalTheme.colors.text)
-                    Text(
-                        themeDescription(id),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FractalTheme.colors.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / 155.dp).toInt().coerceIn(2, 5)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FractalThemeId.entries.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { id ->
+                        PickerTile(
+                            selected = id == current,
+                            onClick = { onSelect(id) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                ThemeSwatch(id, Modifier.fillMaxWidth().height(64.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(themeName(id), style = MaterialTheme.typography.titleSmall, color = FractalTheme.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    themeDescription(id),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FractalTheme.colors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -204,7 +221,6 @@ private fun ThemeSwatch(id: FractalThemeId, modifier: Modifier) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WallpaperPicker(
     current: WallpaperId,
@@ -220,40 +236,52 @@ fun WallpaperPicker(
             copyWallpaper(context, uri)?.let(onCustomImage)
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WallpaperId.entries.forEach { id ->
-            val isCustom = id == WallpaperId.CUSTOM
-            PickerTile(
-                selected = id == current,
-                onClick = {
-                    if (isCustom) pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    else onSelect(id)
-                },
-                modifier = Modifier.width(124.dp),
-            ) {
-                Column(Modifier.padding(6.dp)) {
-                    Box(Modifier.fillMaxWidth().height(64.dp).clip(FractalTheme.shapes.chip)) {
-                        if (isCustom && customImagePath == null) {
-                            Box(Modifier.fillMaxSize().background(FractalTheme.colors.surfaceHigh), contentAlignment = Alignment.Center) {
-                                Icon(FractalIcons.FolderAdd, null, tint = FractalTheme.colors.textSecondary)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 6)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            WallpaperId.entries.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { id ->
+                        val isCustom = id == WallpaperId.CUSTOM
+                        PickerTile(
+                            selected = id == current,
+                            onClick = {
+                                if (isCustom) pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                else onSelect(id)
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            Column(Modifier.padding(6.dp)) {
+                                Box(Modifier.fillMaxWidth().height(64.dp).clip(FractalTheme.shapes.chip)) {
+                                    if (isCustom && customImagePath == null) {
+                                        Box(Modifier.fillMaxSize().background(FractalTheme.colors.surfaceHigh), contentAlignment = Alignment.Center) {
+                                            Icon(FractalIcons.FolderAdd, null, tint = FractalTheme.colors.textSecondary)
+                                        }
+                                    } else {
+                                        Wallpaper(id, customImagePath, economy = economy, fallback = Color(0xFF100F16))
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    wallpaperName(id),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = FractalTheme.colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    if (id.animated) tr("Animated") else tr("Static"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FractalTheme.colors.textSecondary,
+                                    maxLines = 1,
+                                )
                             }
-                        } else {
-                            Wallpaper(id, customImagePath, economy = economy, fallback = Color(0xFF100F16))
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        wallpaperName(id),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FractalTheme.colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (id.animated) tr("Animated") else tr("Static"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FractalTheme.colors.textSecondary,
-                    )
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -276,33 +304,73 @@ private suspend fun copyWallpaper(context: Context, uri: Uri): String? = withCon
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryViewPicker(current: LibraryView, onSelect: (LibraryView) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LibraryView.entries.forEach { view ->
-            PickerTile(selected = view == current, onClick = { onSelect(view) }) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        when (view) {
-                            LibraryView.GRID -> FractalIcons.Grid
-                            LibraryView.CAROUSEL -> FractalIcons.Carousel
-                            LibraryView.LIST -> FractalIcons.List
-                        },
-                        contentDescription = null,
-                        tint = FractalTheme.colors.text,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        when (view) {
-                            LibraryView.GRID -> tr("Grid")
-                            LibraryView.CAROUSEL -> tr("Carousel")
-                            LibraryView.LIST -> tr("List")
-                        },
-                        color = FractalTheme.colors.text,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Spacer(Modifier.width(18.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 480.dp
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LibraryView.entries.forEach { view ->
+                val icon = when (view) {
+                    LibraryView.GRID -> FractalIcons.Grid
+                    LibraryView.CAROUSEL -> FractalIcons.Carousel
+                    LibraryView.LIST -> FractalIcons.List
+                }
+                val label = when (view) {
+                    LibraryView.GRID -> tr("Grid")
+                    LibraryView.CAROUSEL -> tr("Carousel")
+                    LibraryView.LIST -> tr("List")
+                }
+                val selected = view == current
+                PickerTile(
+                    selected = selected,
+                    onClick = { onSelect(view) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
+                    if (compact) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = if (selected) FractalTheme.colors.accent else FractalTheme.colors.text,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = FractalTheme.colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = if (selected) FractalTheme.colors.accent else FractalTheme.colors.text,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = FractalTheme.colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -40,27 +40,12 @@ private const val OVERLAY_TEXT_SCALE_STEPS = 9
 
 @Composable
 fun OverlaySettingsScreen(navigateBack: () -> Unit) {
-    var overlayPosition by rememberSaveable { mutableIntStateOf(NativeSettings.getOverlayPosition()) }
     var notificationsPosition by rememberSaveable { mutableIntStateOf(NativeSettings.getNotificationsPosition()) }
     ScreenContent(
         appBarText = tr("Overlay settings"),
         navigateBack = navigateBack,
     ) {
         PerformanceHudSettingsSection()
-        Header(tr("Classic overlay"))
-        SingleSelection(
-            label = tr("Position"),
-            description = tr("Cemu's statistics box, without the app theme. The performance HUD above shows the same statistics"),
-            choice = overlayPosition,
-            choices = OverlayPositionChoices,
-            choiceToString = { overlayScreenPositionToString(it) },
-            onChoiceChanged = {
-                overlayPosition = it
-                NativeSettings.setOverlayPosition(it)
-            },
-        )
-        if (overlayPosition != NativeSettings.OverlayScreenPosition.DISABLED)
-            OverlaySettings()
         Header(tr("Notifications"))
         SingleSelection(
             label = tr("Position"),
@@ -78,7 +63,8 @@ fun OverlaySettingsScreen(navigateBack: () -> Unit) {
         Header(tr("Performance log"))
         Toggle(
             label = tr("Record full performance log"),
-            description = tr("Every game session already keeps a light log (FPS, frametimes, problems found) for the debug report. This adds GPU timings and recompiler data, which cost a little performance. Folders in Android/data/{0}/files/perf", BuildConfig.APPLICATION_ID),
+            description = tr("Adds detailed GPU and recompiler timings"),
+            helpText = tr("Every game session already keeps a light log (FPS, frametimes, problems found) for the debug report. This adds GPU timings and recompiler data, which cost a little performance. Folders in Android/data/{0}/files/perf", BuildConfig.APPLICATION_ID),
             initialCheckedState = NativeSettings::getPerformanceLog,
             onCheckedChanged = NativeSettings::setPerformanceLog,
         )
@@ -98,7 +84,8 @@ private fun PerformanceHudSettingsSection() {
     Header(tr("Performance HUD"))
     Toggle(
         label = tr("Show performance HUD"),
-        description = tr("FPS, frame time, CPU, GPU, RAM, temperatures, power and Fractal's own statistics over the game, in the look of the app theme. Drag it with a finger to move it; the game menu has these settings too"),
+        description = tr("Themed on-screen performance statistics"),
+        helpText = tr("FPS, frame time, CPU, GPU, RAM, temperatures, power and Fractal's own statistics over the game, in the look of the app theme. Drag it with a finger to move it; the game menu has these settings too"),
         checked = settings.enabled,
         onCheckedChanged = { on -> update { it.copy(enabled = on) } },
     )
@@ -153,50 +140,6 @@ private const val HUD_SIZE_STEPS = 14
 
 /** 0% to 100% in steps of 5. */
 private const val HUD_OPACITY_STEPS = 19
-
-@Composable
-private fun OverlaySettings() {
-    Slider(
-        label = tr("Scale"),
-        initialValue = NativeSettings::getOverlayTextScalePercentage,
-        steps = OVERLAY_TEXT_SCALE_STEPS,
-        valueFrom = NativeSettings.OVERLAY_TEXT_SCALE_MIN,
-        valueTo = NativeSettings.OVERLAY_TEXT_SCALE_MAX,
-        onValueChange = NativeSettings::setOverlayTextScalePercentage,
-        labelFormatter = { "${it}%" }
-    )
-    Header(tr("Shown statistics"))
-    Toggle(
-        label = tr("FPS"),
-        description = tr("The number of frames per second. Average over last 5 seconds"),
-        initialCheckedState = NativeSettings::isOverlayFPSEnabled,
-        onCheckedChanged = NativeSettings::setOverlayFPSEnabled,
-    )
-    Toggle(
-        label = tr("Draw calls per frame"),
-        description = tr("The number of draw calls per frame. Average over last 5 seconds"),
-        initialCheckedState = NativeSettings::isOverlayDrawCallsPerFrameEnabled,
-        onCheckedChanged = NativeSettings::setOverlayDrawCallsPerFrameEnabled,
-    )
-    Toggle(
-        label = tr("CPU usage"),
-        description = tr("CPU usage of Fractal in percent"),
-        initialCheckedState = NativeSettings::isOverlayCPUUsageEnabled,
-        onCheckedChanged = NativeSettings::setOverlayCPUUsageEnabled,
-    )
-    Toggle(
-        label = tr("RAM usage"),
-        description = tr("Fractal RAM usage in MB"),
-        initialCheckedState = NativeSettings::isOverlayRAMUsageEnabled,
-        onCheckedChanged = NativeSettings::setOverlayRAMUsageEnabled,
-    )
-    Toggle(
-        label = tr("Debug"),
-        description = tr("Displays internal debug information (Vulkan only)"),
-        initialCheckedState = NativeSettings::isOverlayDebugEnabled,
-        onCheckedChanged = NativeSettings::setOverlayDebugEnabled,
-    )
-}
 
 @Composable
 private fun NotificationSettings() {

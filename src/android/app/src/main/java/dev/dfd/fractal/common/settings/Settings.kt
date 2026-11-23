@@ -66,6 +66,12 @@ data class GuiSettings(
     /** The user's own sound effects by [dev.dfd.fractal.common.sound.MenuSfx] name (the app's copies), used when on. */
     val customSfxPaths: Map<String, String> = emptyMap(),
     val customSfxEnabled: Boolean = false,
+    /** Backdrop blur intensity for Liquid Glass and Blur themes, 0..100. */
+    val glassBlurIntensity: Int = 60,
+    /** Panel transparency for Liquid Glass and Blur themes, 0..100 (higher = more transparent). */
+    val glassTransparency: Int = 70,
+    /** Custom accent color as 0xAARRGGBB; null uses the theme's default accent. */
+    val customAccentColor: Long? = null,
 )
 
 /** Comfortable menu volume: there, not in the way. */

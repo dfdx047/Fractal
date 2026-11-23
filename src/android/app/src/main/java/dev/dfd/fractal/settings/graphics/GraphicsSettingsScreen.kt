@@ -55,13 +55,15 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit) {
         Header(tr("Rendering"))
         Toggle(
             label = tr("Async shader compile"),
-            description = tr("Enables async shader and pipeline compilation. Reduces stutter at the cost of objects not rendering for a short time.\nVulkan only"),
+            description = tr("Reduces stutter when compiling shaders"),
+            helpText = tr("Enables async shader and pipeline compilation. Reduces stutter at the cost of objects not rendering for a short time.\nVulkan only"),
             initialCheckedState = NativeSettings::getAsyncShaderCompile,
             onCheckedChanged = NativeSettings::setAsyncShaderCompile,
         )
         Toggle(
             label = tr("Accurate barriers"),
-            description = tr("Disabling the accurate barriers option will lead to flickering graphics but may improve performance. It is highly recommended to leave it turned on"),
+            description = tr("Recommended to prevent flickering graphics"),
+            helpText = tr("Disabling the accurate barriers option will lead to flickering graphics but may improve performance. It is highly recommended to leave it turned on"),
             initialCheckedState = NativeSettings::getAccurateBarriers,
             onCheckedChanged = NativeSettings::setAccurateBarriers,
         )
@@ -77,7 +79,8 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit) {
                 NativeSettings.VSyncMode.DOUBLE_BUFFERING,
                 NativeSettings.VSyncMode.TRIPLE_BUFFERING
             ),
-            description = tr("Android always syncs to the display. Triple buffering (mailbox) lets the game run without waiting for the screen; if the driver does not offer it, double buffering is used"),
+            description = tr("Controls frame synchronization with the display"),
+            helpText = tr("Android always syncs to the display. Triple buffering (mailbox) lets the game run without waiting for the screen; if the driver does not offer it, double buffering is used"),
         )
         SingleSelection(
             label = tr("Fullscreen scaling"),
@@ -139,7 +142,8 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit) {
         )
         Toggle(
             label = tr("sRGB display"),
-            description = tr("Compensates for a screen that uses the piecewise sRGB curve instead of a pure gamma curve. More accurate dark scenes, but may cause banding"),
+            description = tr("Adjusts dark tones for sRGB screens"),
+            helpText = tr("Compensates for a screen that uses the piecewise sRGB curve instead of a pure gamma curve. More accurate dark scenes, but may cause banding"),
             checked = displayIsSrgb,
             onCheckedChanged = {
                 displayIsSrgb = it

@@ -209,8 +209,7 @@ fun EmulationScreen(
             }
 
             HotkeyAction.TOGGLE_FPS_OVERLAY -> {
-                viewModel.updateDisplayOptions { it.copy(showFps = !it.showFps) }
-                viewModel.saveDisplayOptions()
+                updatePerformanceHud { it.copy(enabled = !it.enabled) }
             }
 
             HotkeyAction.TOGGLE_ASPECT_RATIO -> {
@@ -383,6 +382,10 @@ fun EmulationScreen(
             override fun quit() {
                 showQuitConfirmationDialog = true
                 closeDrawer()
+            }
+            override fun restartGame() {
+                closeDrawer()
+                onRestartGame()
             }
 
             override fun updateMenuState(transform: (SideMenuState) -> SideMenuState) = applyMenuState(transform)

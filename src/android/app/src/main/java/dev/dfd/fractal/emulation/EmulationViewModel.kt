@@ -56,7 +56,6 @@ data class DisplayOptions(
     val downscaleFilter: Int = NativeSettings.ScalingFilter.BILINEAR_FILTER,
     val fullscreenScaling: Int = NativeSettings.FullscreenScaling.KEEP_ASPECT_RATIO,
     val vsyncMode: Int = NativeSettings.VSyncMode.DOUBLE_BUFFERING,
-    val showFps: Boolean = false,
 ) {
     companion object {
         fun fromNative() = DisplayOptions(
@@ -65,7 +64,6 @@ data class DisplayOptions(
             downscaleFilter = NativeSettings.getDownscalingFilter(),
             fullscreenScaling = NativeSettings.getFullscreenScaling(),
             vsyncMode = NativeSettings.getVsyncMode(),
-            showFps = NativeSettings.isOverlayFPSEnabled(),
         )
     }
 }
@@ -130,6 +128,10 @@ class EmulationViewModel(
                 )
             }
             NativeEmulation.setPadScreenScaling(_sideMenuState.value.padScaling, _sideMenuState.value.padSizePercent)
+            // Classic overlay has been replaced by the themed Performance HUD
+            if (NativeSettings.getOverlayPosition() != NativeSettings.OverlayScreenPosition.DISABLED) {
+                NativeSettings.setOverlayPosition(NativeSettings.OverlayScreenPosition.DISABLED)
+            }
         }
     }
 
@@ -212,7 +214,6 @@ class EmulationViewModel(
         if (new.downscaleFilter != old.downscaleFilter) NativeSettings.setDownscalingFilter(new.downscaleFilter)
         if (new.fullscreenScaling != old.fullscreenScaling) NativeSettings.setFullscreenScaling(new.fullscreenScaling)
         if (new.vsyncMode != old.vsyncMode) NativeSettings.setVsyncMode(new.vsyncMode)
-        if (new.showFps != old.showFps) NativeSettings.setOverlayFPSEnabled(new.showFps)
         _displayOptions.value = new
         displayOptionsChanged = true
     }

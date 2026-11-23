@@ -90,7 +90,13 @@ import dev.dfd.fractal.common.ui.fractal.FractalWordmark
 import dev.dfd.fractal.common.ui.fractal.SierpinskiMark
 import dev.dfd.fractal.common.ui.icons.FractalIcons
 import dev.dfd.fractal.common.ui.localization.tr
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import dev.dfd.fractal.common.ui.theme.BackgroundKind
 import dev.dfd.fractal.common.ui.theme.FractalTheme
+import dev.dfd.fractal.common.ui.theme.FractalThemeId
 import dev.dfd.fractal.common.ui.theme.NavStyle
 import dev.dfd.fractal.common.ui.theme.fractalSurface
 import dev.dfd.fractal.common.ui.theme.rememberGuiSettings
@@ -145,7 +151,6 @@ fun LibraryScreen(
     val selected = games.firstOrNull { it.path == selectedPath } ?: games.firstOrNull()
     var menuGame by remember { mutableStateOf<Game?>(null) }
     var shaderDialogGame by remember { mutableStateOf<Game?>(null) }
-    var optionsOpen by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     // play time and last played change while a game runs: reload them when coming back
     var returningFromGame by rememberSaveable { mutableStateOf(false) }
@@ -211,7 +216,7 @@ fun LibraryScreen(
             if (selected != null) add(ButtonHint(PadButton.Y, tr("Configure")) { navigation.goToGameEditProfile(selected) })
             add(ButtonHint(PadButton.X, tr("Settings")) { navigation.goToSettings() })
             if (selected != null) add(ButtonHint(PadButton.SELECT, tr("More")) { menuGame = selected })
-            add(ButtonHint(PadButton.START, tr("Options")) { optionsOpen = true })
+            add(ButtonHint(PadButton.START, tr("Sort by")) { sortOpen = true })
             add(ButtonHint(listOf(PadButton.L1, PadButton.R1), tr("View")) { cycleView(if (it == PadButton.R1) 1 else -1) })
         }
     )
@@ -220,90 +225,138 @@ fun LibraryScreen(
         viewModel.setFilterText("")
     }
 
-    // the status bar stays visible on phones in portrait: keep the header below it, like FractalScreen does
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-        val navBar: @Composable (Modifier) -> Unit = { modifier ->
-            LibraryNavBar(
-                style = tokens.nav,
-                view = view,
-                onViewChange = { setView(it) },
-                searchOpen = searchOpen,
-                onSearchToggle = {
-                    searchOpen = !searchOpen
-                    if (!searchOpen) viewModel.setFilterText("")
-                },
-                query = query,
-                onQueryChange = viewModel::setFilterText,
-                onSort = { sortOpen = true },
-                onSettings = navigation.goToSettings,
-                onOptions = { optionsOpen = true },
-                modifier = modifier,
-            )
-        }
+    val carouselBackdrop = view == LibraryView.CAROUSEL && selected != null && tokens.background != BackgroundKind.GAME_ART
+    val isGlassTheme = tokens.id == FractalThemeId.LIQUID_GLASS || tokens.id == FractalThemeId.BLUR
+    val carouselBlurDp = if (isGlassTheme) {
+        (4f + ((gui?.glassBlurIntensity ?: 60).coerceIn(0, 100) / 100f) * 32f).dp
+    } else {
+        18.dp
+    }
+    val carouselTintScale = if (tokens.id == FractalThemeId.LIQUID_GLASS) {
+        val transparency = (gui?.glassTransparency ?: 70).coerceIn(0, 100) / 100f
+        (1f - transparency * 0.45f).coerceIn(0.45f, 1f)
+    } else {
+        1f
+    }
 
-        val content: @Composable (PaddingValues) -> Unit = { padding ->
-            when {
-                games.isEmpty() && query.isNotBlank() -> EmptyState(
-                    title = tr("No games match \"{0}\"", query),
-                    action = null,
-                    padding = padding,
-                )
-
-                games.isEmpty() -> EmptyState(
-                    title = tr("Your library is empty"),
-                    body = tr("Add the folder where your Wii U games are. Fractal looks for games in every folder inside it."),
-                    action = { FractalButton(tr("Add game folder"), navigation.goToGamePaths, icon = FractalIcons.FolderAdd, primary = true) },
-                    padding = padding,
-                )
-
-                else -> when (view) {
-                    LibraryView.GRID -> LibraryGrid(games, selected, actions, entryFocus, padding)
-                    LibraryView.CAROUSEL -> LibraryCarousel(games, selected, actions, entryFocus, padding)
-                    LibraryView.LIST -> LibraryList(games, selected, actions, entryFocus, padding)
-                }
-            }
-        }
-
-        when (tokens.nav) {
-            NavStyle.RAIL -> Row(Modifier.fillMaxSize()) {
-                navBar(Modifier.fillMaxHeight())
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (searchOpen) {
-                            SearchField(
-                                query,
-                                viewModel::setFilterText,
-                                Modifier.padding(start = 8.dp, end = 20.dp, top = 16.dp).widthIn(max = 420.dp).fillMaxWidth(),
+    Box(Modifier.fillMaxSize()) {
+        // Console-style blurred cover spans behind the status bar and top bar so there is no sharp cut
+        if (carouselBackdrop) {
+            val bgGame = selected!!
+            Crossfade(bgGame, label = "carousel backdrop") { g ->
+                Box(Modifier.fillMaxSize()) {
+                    GameArt(g, Modifier.fillMaxSize(), blurred = true, blurRadius = carouselBlurDp)
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.48f * carouselTintScale),
+                                0.28f to Color.Black.copy(alpha = 0.26f * carouselTintScale),
+                                0.65f to Color.Black.copy(alpha = 0.60f * carouselTintScale),
+                                1.0f to Color.Black.copy(alpha = 0.86f * carouselTintScale),
                             )
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            content(PaddingValues(start = 8.dp, end = 20.dp, top = if (searchOpen) 12.dp else 16.dp, bottom = 88.dp))
-                        }
-                    }
-                    // Material You: "add folder" as an extended FAB
-                    ExtendedFloatingActionButton(
-                        onClick = navigation.goToGamePaths,
-                        icon = { Icon(FractalIcons.FolderAdd, contentDescription = null) },
-                        text = { Text(tr("Add folder")) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                        )
                     )
                 }
             }
-
-            NavStyle.FLOATING_PILL -> Box(Modifier.fillMaxSize()) {
-                content(PaddingValues(start = 24.dp, end = 24.dp, top = 76.dp, bottom = 16.dp))
-                navBar(Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
-            }
-
-            NavStyle.TOP_BAR -> Column(Modifier.fillMaxSize()) {
-                navBar(Modifier.fillMaxWidth())
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    content(PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp))
-                }
-            }
         }
 
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        // the status bar stays visible on phones in portrait: keep the header below it, like FractalScreen does
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+            val navBar: @Composable (Modifier) -> Unit = { modifier ->
+                LibraryNavBar(
+                    style = tokens.nav,
+                    view = view,
+                    onViewChange = { setView(it) },
+                    searchOpen = searchOpen,
+                    onSearchToggle = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) viewModel.setFilterText("")
+                    },
+                    query = query,
+                    onQueryChange = viewModel::setFilterText,
+                    onSort = { sortOpen = true },
+                    onRefresh = { viewModel.refreshGames() },
+                    onSettings = navigation.goToSettings,
+                    onDarkBackdrop = carouselBackdrop,
+                    modifier = modifier,
+                )
+            }
+
+            val content: @Composable (PaddingValues) -> Unit = { padding ->
+                when {
+                    games.isEmpty() && query.isNotBlank() -> EmptyState(
+                        title = tr("No games match \"{0}\"", query),
+                        action = null,
+                        padding = padding,
+                    )
+
+                    games.isEmpty() -> EmptyState(
+                        title = tr("Your library is empty"),
+                        body = tr("Add the folder where your Wii U games are. Fractal looks for games in every folder inside it."),
+                        action = { FractalButton(tr("Add game folder"), navigation.goToGamePaths, icon = FractalIcons.FolderAdd, primary = true) },
+                        padding = padding,
+                    )
+
+                    else -> when (view) {
+                        LibraryView.GRID -> LibraryGrid(games, selected, actions, entryFocus, padding)
+                        LibraryView.CAROUSEL -> LibraryCarousel(games, selected, actions, entryFocus, padding)
+                        LibraryView.LIST -> LibraryList(games, selected, actions, entryFocus, padding)
+                    }
+                }
+            }
+
+            when (tokens.nav) {
+                NavStyle.RAIL -> Row(Modifier.fillMaxSize()) {
+                    navBar(Modifier.fillMaxHeight())
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (searchOpen) {
+                                SearchField(
+                                    query,
+                                    viewModel::setFilterText,
+                                    Modifier.padding(start = 8.dp, end = 20.dp, top = 16.dp).widthIn(max = 420.dp).fillMaxWidth(),
+                                )
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                content(PaddingValues(start = 8.dp, end = 20.dp, top = if (searchOpen) 12.dp else 16.dp, bottom = 88.dp))
+                            }
+                        }
+                        // Material You: "add folder" as an extended FAB
+                        ExtendedFloatingActionButton(
+                            onClick = navigation.goToGamePaths,
+                            icon = { Icon(FractalIcons.FolderAdd, contentDescription = null) },
+                            text = { Text(tr("Add folder")) },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                        )
+                    }
+                }
+
+                NavStyle.FLOATING_PILL -> if (view == LibraryView.CAROUSEL) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                            navBar(Modifier)
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            content(PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize()) {
+                        content(PaddingValues(start = 24.dp, end = 24.dp, top = 76.dp, bottom = 16.dp))
+                        navBar(Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                    }
+                }
+
+                NavStyle.TOP_BAR -> Column(Modifier.fillMaxSize()) {
+                    navBar(Modifier.fillMaxWidth())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        content(PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+                    }
+                }
+            }
+
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
     }
 
     menuGame?.let { game ->
@@ -322,38 +375,6 @@ fun LibraryScreen(
                 menuGame = null
                 if (!navigation.tryCreateShortcut(game)) snackbar.showMessage(scope, tr("Couldn't create shortcut for game"))
             }
-        }
-    }
-
-    if (optionsOpen) {
-        ActionSheet(title = tr("Options"), onDismiss = { optionsOpen = false }) {
-            SheetAction(tr("Settings"), FractalIcons.Settings) { optionsOpen = false; navigation.goToSettings() }
-            SheetAction(tr("Appearance"), FractalIcons.Palette) { optionsOpen = false; navigation.goToAppearance() }
-            SheetAction(tr("Game folders"), FractalIcons.FolderAdd) { optionsOpen = false; navigation.goToGamePaths() }
-            SheetAction(tr("Sort by: {0}", librarySortName(sort)), GameIcons.Sort) { optionsOpen = false; sortOpen = true }
-            SheetAction(tr("Graphic packs"), FractalIcons.Layers) { optionsOpen = false; navigation.goToGraphicPacks() }
-            SheetAction(tr("Drivers"), FractalIcons.Chip) { optionsOpen = false; navigation.goToDrivers() }
-            SheetAction(tr("Title manager"), FractalIcons.Box) { optionsOpen = false; navigation.goToTitleManager() }
-            SheetAction(tr("Refresh library"), FractalIcons.Refresh) { optionsOpen = false; viewModel.refreshGames() }
-            SheetAction(tr("Open Fractal folder"), FractalIcons.Folder) {
-                optionsOpen = false
-                if (!tryOpenDataFolder(context)) snackbar.showMessage(scope, tr("Failed to open Fractal folder"))
-            }
-            SheetAction(tr("Share debug report"), FractalIcons.Share) {
-                optionsOpen = false
-                val userData = File(NativeActiveSettings.getUserDataPath())
-                if (!DebugReport.hasContent(userData)) {
-                    snackbar.showMessage(scope, tr("No log or game session to report yet"))
-                } else {
-                    scope.launch {
-                        val report = withContext(Dispatchers.IO) { runCatching { DebugReport.build(userData) }.getOrNull() }
-                        if (report == null || !tryShareDebugReport(context))
-                            snackbar.showMessage(scope, tr("Failed to create the debug report"))
-                    }
-                }
-            }
-            SheetAction(tr("Welcome setup"), FractalIcons.Next) { optionsOpen = false; navigation.goToWelcome() }
-            SheetAction(tr("About Fractal"), FractalIcons.Info) { optionsOpen = false; navigation.goToAbout() }
         }
     }
 
@@ -403,8 +424,9 @@ private fun LibraryNavBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onSort: () -> Unit,
+    onRefresh: () -> Unit,
     onSettings: () -> Unit,
-    onOptions: () -> Unit,
+    onDarkBackdrop: Boolean,
     modifier: Modifier,
 ) {
     val viewButtons: @Composable () -> Unit = {
@@ -428,7 +450,7 @@ private fun LibraryNavBar(
     when (style) {
         NavStyle.RAIL -> {
             // landscape handhelds are ~400 dp tall, less than the rail needs: let it scroll there, and
-            // keep settings and options at the bottom when there is room
+            // keep settings at the bottom when there is room
             BoxWithConstraints(modifier.padding(12.dp)) {
                 val railHeight = maxHeight
                 Column(
@@ -446,9 +468,9 @@ private fun LibraryNavBar(
                     viewButtons()
                     FractalIconButton(FractalIcons.Search, tr("Search"), onSearchToggle, selected = searchOpen)
                     FractalIconButton(GameIcons.Sort, tr("Sort by"), onSort)
+                    FractalIconButton(FractalIcons.Refresh, tr("Refresh library"), onRefresh)
                     Spacer(Modifier.weight(1f))
                     FractalIconButton(FractalIcons.Settings, tr("Settings"), onSettings)
-                    FractalIconButton(FractalIcons.More, tr("Options"), onOptions)
                     // "add folder" is the extended floating button next to the rail
                 }
             }
@@ -461,14 +483,21 @@ private fun LibraryNavBar(
             val showWordmark = maxWidth >= if (searchOpen) 860.dp else 640.dp
             val allViewButtons = maxWidth >= if (searchOpen) 680.dp else 480.dp
             val showSort = !searchOpen || maxWidth >= 420.dp
+            val showRefresh = !searchOpen && maxWidth >= 380.dp
             Row(
                 Modifier
                     .then(if (pill) Modifier else Modifier.fillMaxWidth())
                     .then(
-                        if (pill) Modifier
-                            .fractalSurface(RoundedCornerShape(50), FractalTheme.surface)
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
-                        else Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                        when {
+                            pill -> Modifier
+                                .fractalSurface(RoundedCornerShape(50), FractalTheme.surface)
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                            onDarkBackdrop -> Modifier
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .background(Color.Black.copy(alpha = 0.24f), RoundedCornerShape(50))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                            else -> Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                        }
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -491,6 +520,7 @@ private fun LibraryNavBar(
                 }
                 FractalIconButton(FractalIcons.Search, tr("Search"), onSearchToggle, selected = searchOpen)
                 if (showSort) FractalIconButton(GameIcons.Sort, tr("Sort by"), onSort)
+                if (showRefresh) FractalIconButton(FractalIcons.Refresh, tr("Refresh library"), onRefresh)
                 if (allViewButtons) {
                     Spacer(Modifier.width(8.dp))
                     viewButtons()
@@ -499,7 +529,6 @@ private fun LibraryNavBar(
                     viewCycleButton()
                 }
                 FractalIconButton(FractalIcons.Settings, tr("Settings"), onSettings)
-                FractalIconButton(FractalIcons.More, tr("Options"), onOptions)
             }
         }
     }
@@ -624,7 +653,7 @@ internal fun tryShareDebugReport(context: Context): Boolean = try {
     false
 }
 
-private fun tryOpenDataFolder(context: Context): Boolean = try {
+internal fun tryOpenDataFolder(context: Context): Boolean = try {
     val intent = Intent(Intent.ACTION_VIEW)
         .addCategory(Intent.CATEGORY_DEFAULT)
         .addFlags(

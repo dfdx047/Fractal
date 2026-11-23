@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import dev.dfd.fractal.common.ui.fractal.SettingsCard
+import dev.dfd.fractal.common.ui.fractal.SettingsHelpButton
 import dev.dfd.fractal.common.ui.fractal.SettingsRowText
 
 /** Settings row with a switch; the whole card toggles it (touch, D-pad center or gamepad A). */
@@ -18,6 +19,7 @@ fun Toggle(
     checked: Boolean,
     onCheckedChanged: (Boolean) -> Unit,
     description: String? = null,
+    helpText: String? = null,
     enabled: Boolean = true,
 ) {
     SettingsCard(
@@ -26,6 +28,9 @@ fun Toggle(
         role = Role.Switch,
     ) {
         SettingsRowText(label, description, Modifier.weight(1f))
+        if (!helpText.isNullOrEmpty()) {
+            SettingsHelpButton(title = label, helpText = helpText)
+        }
         Switch(
             checked = checked,
             onCheckedChange = null,
@@ -40,6 +45,7 @@ fun Toggle(
     initialCheckedState: () -> Boolean,
     onCheckedChanged: (Boolean) -> Unit,
     description: String? = null,
+    helpText: String? = null,
     enabled: Boolean = true,
 ) {
     var checked by rememberSaveable { mutableStateOf(initialCheckedState()) }
@@ -52,6 +58,7 @@ fun Toggle(
             onCheckedChanged(it)
         },
         description = description,
+        helpText = helpText,
         enabled = enabled,
     )
 }

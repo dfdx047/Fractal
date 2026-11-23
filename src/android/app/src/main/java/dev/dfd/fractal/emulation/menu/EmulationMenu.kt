@@ -110,6 +110,7 @@ interface EmulationMenuActions {
     fun setPaused(paused: Boolean)
     fun takeScreenshot()
     fun quit()
+    fun restartGame()
     fun updateMenuState(transform: (SideMenuState) -> SideMenuState)
     fun updateDisplay(transform: (DisplayOptions) -> DisplayOptions)
     fun editOverlay()
@@ -273,13 +274,6 @@ fun EmulationMenuContent(
             selected = display.fullscreenScaling,
             onSelect = { value -> actions.updateDisplay { it.copy(fullscreenScaling = value) } },
         )
-        MenuToggleRow(
-            icon = FractalIcons.Stats,
-            title = tr("Show FPS"),
-            description = tr("Frame rate in the corner of the screen. More counters are in the overlay settings"),
-            checked = display.showFps,
-            onCheckedChange = { on -> actions.updateDisplay { it.copy(showFps = on) } },
-        )
 
         PerformanceHudMenuSection()
 
@@ -321,7 +315,7 @@ fun EmulationMenuContent(
         )
         MenuHint(tr("Filters and VSync apply right away and are kept for every game. Resolution and other graphic packs are set in the game's settings in the library and apply the next time the game starts."))
 
-        FrameGenMenuSection(isOpen)
+        FrameGenMenuSection(isOpen, onRestartGame = actions::restartGame)
 
         MenuSection(tr("Controls"))
         val touchSlot by remember { AppSettingsStore.dataStore.data.map { it.inputOverlaySettings.controllerIndex } }
@@ -451,6 +445,7 @@ private fun PerformanceHudMenuSection() {
         valueRange = PerformanceHudSettings.SIZE_MIN.toFloat()..PerformanceHudSettings.SIZE_MAX.toFloat(),
         steps = HUD_SIZE_STEPS,
         valueText = { "${it.roundToInt()}%" },
+        onValueChange = { v -> update { it.copy(sizePercent = v.roundToInt()) } },
         onValueChangeFinished = { v -> update { it.copy(sizePercent = v.roundToInt()) } },
     )
     OverlaySliderRow(
@@ -459,6 +454,7 @@ private fun PerformanceHudMenuSection() {
         valueRange = PerformanceHudSettings.OPACITY_MIN.toFloat()..PerformanceHudSettings.OPACITY_MAX.toFloat(),
         steps = HUD_OPACITY_STEPS,
         valueText = { "${it.roundToInt()}%" },
+        onValueChange = { v -> update { it.copy(opacityPercent = v.roundToInt()) } },
         onValueChangeFinished = { v -> update { it.copy(opacityPercent = v.roundToInt()) } },
     )
     MenuChipGroup(title = tr("Position"), description = tr("Or drag the HUD over the game")) {
@@ -481,12 +477,13 @@ private const val HUD_OPACITY_STEPS = 19
 
 /** Lossless Scaling frame generation (ported from Cemu Plus). Changes apply to the running game and are saved. */
 @Composable
-private fun FrameGenMenuSection(isOpen: Boolean) {
+private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
     MenuSection(tr("Frame generation"))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isDllInstalled by remember(isOpen) { mutableStateOf(hasLosslessDll()) }
     var importMessage by remember { mutableStateOf<String?>(null) }
+    val initialEnabled = remember { NativeFrameGen.isEnabled() }
     // the DLL can be imported from here too; it is kept for every game, like from the settings
     val dllPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -510,11 +507,11 @@ private fun FrameGenMenuSection(isOpen: Boolean) {
     importMessage?.let { MenuHint(it) }
 
     val frameGenContext = LocalContext.current
-    var enabled by remember { mutableStateOf(NativeFrameGen.isEnabled()) }
-    var multiplier by remember { mutableIntStateOf(NativeFrameGen.getMultiplier()) }
-    var targetRate by remember { mutableIntStateOf(NativeFrameGen.getTargetRate()) }
-    var flowScale by remember { mutableIntStateOf(NativeFrameGen.getFlowScale()) }
-    var runtimeStatus by remember { mutableIntStateOf(NativeFrameGen.getRuntimeStatus()) }
+    var enabled by remember(isOpen) { mutableStateOf(NativeFrameGen.isEnabled()) }
+    var multiplier by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getMultiplier()) }
+    var targetRate by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getTargetRate()) }
+    var flowScale by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getFlowScale()) }
+    var runtimeStatus by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getRuntimeStatus()) }
 
     LaunchedEffect(isOpen, enabled) {
         // only polled while the menu is open
@@ -537,6 +534,14 @@ private fun FrameGenMenuSection(isOpen: Boolean) {
             (frameGenContext as? EmulationActivity)?.updatePreferredRefreshRate()
         },
     )
+    if (enabled != initialEnabled) {
+        MenuActionRow(
+            icon = FractalIcons.Refresh,
+            title = tr("Restart game"),
+            description = tr("Restart the game so frame generation changes take effect"),
+            onClick = onRestartGame,
+        )
+    }
     if (!enabled) return
     MenuChoiceRow(
         title = tr("Mode"),

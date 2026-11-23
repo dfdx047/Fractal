@@ -38,6 +38,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dfd.fractal.common.ui.icons.FractalIcons
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.dfd.fractal.common.ui.components.FractalAlertDialog
+import dev.dfd.fractal.common.ui.localization.tr
 import dev.dfd.fractal.common.ui.theme.FractalTheme
 import dev.dfd.fractal.common.ui.theme.fractalSurface
 
@@ -114,6 +121,49 @@ fun SettingsRowTitle(title: String) {
 @Composable
 fun SettingsRowDescription(description: String) {
     Text(description, style = MaterialTheme.typography.bodySmall, color = FractalTheme.colors.textSecondary)
+}
+
+/** Minimalist '?' help button adapted to every Fractal theme; opens a dialog with the full explanation. */
+@Composable
+fun SettingsHelpButton(title: String, helpText: String, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val colors = FractalTheme.colors
+    val shape = FractalTheme.shapes.chip
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        modifier
+            .focusRing(focused, shape, width = 2.dp, gap = 1.dp)
+            .clip(shape)
+            .background(if (focused) colors.accent.copy(alpha = 0.22f) else colors.surfaceHigh.copy(alpha = 0.65f))
+            .border(1.dp, if (focused) colors.accent else colors.border.copy(alpha = 0.75f), shape)
+            .gamepadConfirm { open = true }
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = withSfx { open = true },
+            )
+            .size(28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            FractalIcons.Help,
+            contentDescription = tr("More info"),
+            tint = if (focused) colors.accent else colors.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+    if (open) {
+        FractalAlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = { Text(helpText) },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(tr("OK")) }
+            },
+        )
+    }
 }
 
 /** Accent tinted square holding a settings entry's icon. */

@@ -83,6 +83,13 @@ import dev.dfd.fractal.nativeinterface.NativeSettings
 import dev.dfd.fractal.settings.SettingsRoute
 import dev.dfd.fractal.settings.input.controller.AutoControllerMappingListener
 import dev.dfd.fractal.settings.settingsNavigation
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import dev.dfd.fractal.common.updater.AppUpdater
+import dev.dfd.fractal.common.updater.UpdateDialogHost
 import dev.dfd.fractal.titlemanager.TitleManagerRoute
 import dev.dfd.fractal.titlemanager.titleManagerNavigation
 
@@ -155,6 +162,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(AppUpdater.EXTRA_OPEN_UPDATE, false) == true) {
+            AppUpdater.showDialog()
+        }
+        requestUpdateNotificationPermissionIfNeeded()
         lifecycleScope.launch {
             AppSettingsStore.dataStore.data.map { it.guiSettings }.distinctUntilChanged().collect { MenuSounds.apply(it) }
         }
@@ -165,6 +176,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(AppUpdater.EXTRA_OPEN_UPDATE, false)) {
+            AppUpdater.showDialog()
+        }
+    }
+
+    private fun requestUpdateNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val prefs = getSharedPreferences("fractal_updater", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notif_perm_asked", false)) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        prefs.edit().putBoolean("notif_perm_asked", true).apply()
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4702)
     }
 
     override fun onStart() {
@@ -234,6 +261,10 @@ private fun MainNav() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        AppUpdater.checkSilentlyIfDue(context)
+    }
+
     Box(Modifier.fillMaxSize().onPreviewKeyEvent(introKeyFilter({ introPlaying }, endIntro))) {
     ButtonLegendHost {
     NavHost(
@@ -258,7 +289,13 @@ private fun MainNav() {
             introLong = true
             introPlaying = true
         })
-        settingsNavigation(navController, goToWelcome = { navController.navigate(WelcomeRoute) })
+        settingsNavigation(
+            navController = navController,
+            goToWelcome = { navController.navigate(WelcomeRoute) },
+            goToGraphicPacks = { navController.navigate(GraphicPacksRoute) },
+            goToTitleManager = { navController.navigate(TitleManagerRoute) },
+            goToAbout = { navController.navigate(AboutCemuRoute) },
+        )
         titleManagerNavigation(navController)
         graphicPacksNavigation(navController)
         aboutCemuNavigation(navController)
@@ -296,6 +333,9 @@ private fun MainNav() {
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { driverWarning = null }) { Text(tr("OK")) } },
         )
+    }
+    if (!introPlaying) {
+        UpdateDialogHost()
     }
 }
 

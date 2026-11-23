@@ -87,7 +87,13 @@ private object SettingsRoutes {
     object AccountSettingsScreenRoute
 }
 
-fun NavGraphBuilder.settingsNavigation(navController: NavHostController, goToWelcome: () -> Unit) {
+fun NavGraphBuilder.settingsNavigation(
+    navController: NavHostController,
+    goToWelcome: () -> Unit,
+    goToGraphicPacks: () -> Unit,
+    goToTitleManager: () -> Unit,
+    goToAbout: () -> Unit,
+) {
     screen<GamePathsRoute> {
         GamePathsScreen(navigateBack = { navController.popBackStack() })
     }
@@ -107,9 +113,11 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController, goToWel
                 goToGeneralSettings = { navController.navigate(SettingsRoutes.GeneralSettingsScreenRoute) },
                 goToGamePaths = { navController.navigate(GamePathsRoute) },
                 goToDataFolder = { navController.navigate(DataFolderRoute) },
+                goToTitleManager = goToTitleManager,
                 goToAccountSettings = { navController.navigate(SettingsRoutes.AccountSettingsScreenRoute) },
                 goToWelcome = goToWelcome,
                 goToGraphicsSettings = { navController.navigate(SettingsRoutes.GraphicsSettingsScreenRoute) },
+                goToGraphicPacks = goToGraphicPacks,
                 goToFrameGenSettings = { navController.navigate(SettingsRoutes.FrameGenSettingsScreenRoute) },
                 // the only way to the drivers screen from the settings; the library and the welcome setup open it too
                 goToDrivers = { navController.navigate(CustomDriversRoute) },
@@ -120,6 +128,7 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController, goToWel
                 goToAppearance = { navController.navigate(AppearanceRoute) },
                 goToOverlaySettings = { navController.navigate(SettingsRoutes.OverlaySettingsScreenRoute) },
                 goToEmulatedUSBDevicesSettings = { navController.navigate(SettingsRoutes.EmulatedUSBDevicesSettingsScreenRoute) },
+                goToAbout = goToAbout,
             )
         }
         screen<SettingsRoutes.AudioSettingsScreenRoute> {

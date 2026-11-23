@@ -3667,3 +3667,198 @@ msgstr "Economizar bateria"
 
 msgid "The emulated CPU rests when a game has time to spare: less CPU use, heat and battery drain in light games, but slightly less smooth (the slowest frames a few fps lower). Heavy games are not affected"
 msgstr "A CPU emulada descansa quando o jogo tem folga: menos uso de CPU, calor e gasto de bateria em jogos leves, mas um pouco menos fluido (os quadros mais lentos ficam alguns fps abaixo). Jogos pesados não mudam"
+
+msgid "A lower motion estimation resolution is the cheapest way to save GPU time."
+msgstr "Uma resolução menor de estimativa de movimento é a forma mais barata de economizar GPU."
+
+msgid "Adaptive target or fixed multiplier"
+msgstr "Meta adaptativa ou multiplicador fixo"
+
+msgid "Adds detailed GPU and recompiler timings"
+msgstr "Adiciona tempos detalhados da GPU e do recompilador"
+
+msgid "Adjusts dark tones for sRGB screens"
+msgstr "Ajusta tons escuros para telas sRGB"
+
+msgid "App and console language, GamePad position, battery"
+msgstr "Idioma do app e do console, posição do GamePad e bateria"
+
+msgid "App updates"
+msgstr "Atualizações do app"
+
+msgid "Browse saves, shader caches and configuration files"
+msgstr "Acessar saves, caches de shaders e arquivos de configuração"
+
+msgid "Checking for updates"
+msgstr "Verificando atualizações"
+
+msgid "Community resolution, FPS, mods and fixes"
+msgstr "Resolução, FPS, mods e correções da comunidade"
+
+msgid "Controls & Audio"
+msgstr "Controles e Áudio"
+
+msgid "Controls frame synchronization with the display"
+msgstr "Controla a sincronização dos quadros com a tela"
+
+msgid "Could not check for updates"
+msgstr "Não foi possível verificar atualizações"
+
+msgid "Current version: {0}"
+msgstr "Versão atual: {0}"
+
+msgid "Download and install"
+msgstr "Baixar e instalar"
+
+msgid "Download and install new Fractal releases inside the app"
+msgstr "Baixar e instalar novas versões do Fractal dentro do app"
+
+msgid "Download failed"
+msgstr "Falha no download"
+
+msgid "Download size: {0}"
+msgstr "Tamanho do download: {0}"
+
+msgid "Downloaded file is empty"
+msgstr "O arquivo baixado está vazio"
+
+msgid "Downloading {0}"
+msgstr "Baixando {0}"
+
+msgid "Emulated controllers, mappings and motion"
+msgstr "Controles emulados, mapeamentos e movimento"
+
+msgid "Export logs and session info for bug reports"
+msgstr "Exportar logs e dados da sessão para relatos de bugs"
+
+msgid "Folders, titles, language and accounts"
+msgstr "Pastas, títulos, idioma e contas"
+
+msgid "Fractal {0}"
+msgstr "Fractal {0}"
+
+msgid "Gamepads, touch overlay, hotkeys and sound"
+msgstr "Controles, toque na tela, atalhos e som"
+
+msgid "Generates intermediate frames on the TV screen"
+msgstr "Gera quadros intermediários na tela da TV"
+
+msgid "Installed games, updates, DLCs and .wua conversion"
+msgstr "Jogos instalados, atualizações, DLCs e conversão .wua"
+
+msgid "Interface & Advanced"
+msgstr "Interface e Avançado"
+
+msgid "Latency, volume and channels of TV and GamePad"
+msgstr "Latência, volume e canais da TV e do GamePad"
+
+msgid "Later"
+msgstr "Depois"
+
+msgid "Looking for a newer version of Fractal…"
+msgstr "Procurando uma versão mais nova do Fractal…"
+
+msgid "Lossless Scaling frame generation"
+msgstr "Geração de quadros com Lossless Scaling"
+
+msgid "Lower values save GPU time"
+msgstr "Valores menores economizam GPU"
+
+msgid "More info"
+msgstr "Mais informações"
+
+msgid "Notifies when a new version of Fractal is available"
+msgstr "Notifica quando houver uma nova versão do Fractal disponível"
+
+msgid "Performance HUD, notifications and log"
+msgstr "HUD de desempenho, notificações e log"
+
+msgid "Ready to install"
+msgstr "Pronto para instalar"
+
+msgid "Recommended to prevent flickering graphics"
+msgstr "Recomendado para evitar gráficos piscando"
+
+msgid "Reduces CPU use and heat in light games"
+msgstr "Reduz uso de CPU e aquecimento em jogos leves"
+
+msgid "Reduces stutter when compiling shaders"
+msgstr "Reduz travadinhas ao compilar shaders"
+
+msgid "Renderer, GPU drivers, graphic packs and frame generation"
+msgstr "Renderizador, drivers de GPU, graphic packs e geração de quadros"
+
+msgid "Restart the game so frame generation changes take effect"
+msgstr "Reinicie o jogo para aplicar a mudança na geração de quadros"
+
+msgid "Saves, shader caches and packs: internal or SD card"
+msgstr "Saves, caches e packs: memória interna ou cartão SD"
+
+msgid "System & Library"
+msgstr "Sistema e Biblioteca"
+
+msgid "Tap to download and install inside Fractal"
+msgstr "Toque para baixar e instalar dentro do Fractal"
+
+msgid "The target frame rate picks the multiplier by itself and backs off when frame generation slows the game down. Pick the refresh rate of your screen, or use a fixed multiplier."
+msgstr "A taxa alvo escolhe o multiplicador sozinha e reduz quando a geração de quadros pesa no jogo. Escolha a taxa da sua tela ou use um multiplicador fixo."
+
+msgid "Themed on-screen performance statistics"
+msgstr "Estatísticas de desempenho na tela com o tema do app"
+
+msgid "Themes, performance HUD and emulated USB"
+msgstr "Temas, HUD de desempenho e USB emulado"
+
+msgid "Try again"
+msgstr "Tentar novamente"
+
+msgid "Up to date"
+msgstr "Atualizado"
+
+msgid "Update available: {0}"
+msgstr "Atualização disponível: {0}"
+
+msgid "Update failed"
+msgstr "Falha na atualização"
+
+msgid "Updates & Support"
+msgstr "Atualizações e Suporte"
+
+msgid "Version, licenses and credits"
+msgstr "Versão, licenças e créditos"
+
+msgid "You already have the latest version of Fractal ({0})."
+msgstr "Você já está na versão mais recente do Fractal ({0})."
+
+msgid "{0} has been downloaded. Tap Install to update Fractal directly."
+msgstr "{0} foi baixado. Toque em Instalar para atualizar o Fractal diretamente."
+
+msgid "Blur intensity"
+msgstr "Intensidade do desfoque"
+
+msgid "Glass and blur"
+msgstr "Vidro e desfoque"
+
+msgid "Transparency"
+msgstr "Transparência"
+
+msgid "Accent color"
+msgstr "Cor predominante"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Blue"
+msgstr "Azul"
+
+msgid "Custom color"
+msgstr "Cor personalizada"
+
+msgid "Green"
+msgstr "Verde"
+
+msgid "Red"
+msgstr "Vermelho"
+
+msgid "Theme default"
+msgstr "Padrão do tema"
