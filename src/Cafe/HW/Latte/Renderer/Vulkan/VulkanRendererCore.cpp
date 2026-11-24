@@ -1375,9 +1375,16 @@ void VulkanRenderer::draw_setRenderPass()
 	bool selfDependencyNeedsPassSplit = currentSelfDependencyInfo.HasSelfDependency() && !feedbackLoopHandlesSelfDependency && !selfDependencyCopied;
 	// the copied draw does not sample the attachment: no feedback loop for it
 	const VkImageAspectFlags feedbackLoopAspect = selfDependencyCopied ? 0 : currentSelfDependencyInfo.GetAspectMask();
-	// accurate_barriers in perf/tuning.txt overrides the setting for measurements (-1 = use the setting)
+	// accurate_barriers in perf/tuning.txt overrides the setting for measurements (-1 = use the setting).
+	// On ARM Mali without VK_EXT_attachment_feedback_loop_layout, splitting the render pass on every frequent
+	// pixel-shader self-dependency (e.g. ~370 draws/frame in BotW) causes hundreds of tile store+loads per frame
+	// (-36% FPS on Mali-G615). Occasional filter/bloom self-deps (<= 8/frame) are still handled by draw_selfDependencyCopy;
+	// frequent ones keep the pass open on Mali unless accurate_barriers=1 is explicitly forced or neverSkipAccurateBarrier is set.
 	static const sint64 s_accurateOverride = PerfLog::Tunable("accurate_barriers", -1);
-	const bool accurateBarriers = s_accurateOverride < 0 ? GetConfig().vk_accurate_barriers.GetValue() : s_accurateOverride != 0;
+	const bool maliAvoidPassSplit = m_isMali && !UseAttachmentFeedbackLoop() && !currentSelfDependencyInfo.HasVertexOrGeometrySelfDependency();
+	const bool accurateBarriers = s_accurateOverride < 0
+		? (maliAvoidPassSplit ? false : GetConfig().vk_accurate_barriers.GetValue())
+		: s_accurateOverride != 0;
 	bool overridePassReuse = selfDependencyNeedsPassSplit && (accurateBarriers || m_state.activePipelineInfo->neverSkipAccurateBarrier);
 	bool keptForSelfDependency = false;
 	if (overridePassReuse && m_state.activeRenderpassFBO == fboVk && currentSelfDependencyInfo.HasVertexOrGeometrySelfDependency())
@@ -1431,9 +1438,11 @@ void VulkanRenderer::draw_setRenderPass()
 
 	// Skip storing depth/stencil when this draw doesn't write them and the previous pass on this framebuffer didn't
 	// either; a later draw that writes them restarts the pass with the store (see above). Nothing was written
-	// before the restart, so the memory still holds what the new pass loads
-	static const bool s_depthStoreNone = PerfLog::Tunable("depth_store_none", 0) != 0;
-	const bool canSkipDepthStore = s_depthStoreNone && fboVk->hasDepthBuffer() &&
+	// before the restart, so the memory still holds what the new pass loads.
+	// Default auto (-1) enables this ONLY on ARM Mali (where VK_ATTACHMENT_STORE_OP_NONE avoids ~450-730 tile depth stores/s).
+	static const sint64 s_depthStoreNoneMode = PerfLog::Tunable("depth_store_none", -1);
+	const bool depthStoreNone = s_depthStoreNoneMode > 0 || (s_depthStoreNoneMode < 0 && m_isMali);
+	const bool canSkipDepthStore = depthStoreNone && fboVk->hasDepthBuffer() &&
 		(m_featureControl.deviceExtensions.dynamic_rendering || fboVk->GetRenderPassObjNoDepthStore());
 	m_state.renderPassDepthStoreNone = canSkipDepthStore && !fboVk->m_depthWrittenLastPass && !(draw_getCurrentWriteAspects(fboVk, nullptr) & kDepthStencil);
 	if (m_state.renderPassDepthStoreNone)

@@ -2610,19 +2610,21 @@ void VulkanRenderer::WaitForNextFinishedCommandBuffer()
 	ProcessFinishedCommandBuffers();
 }
 
-// sem_chain=1 (default): each submit waits on a semaphore the previous submit signals.
+// sem_chain=1: each submit waits on a semaphore the previous submit signals.
 // sem_chain=0: no semaphore chain; every command buffer instead starts with a full memory barrier, which also orders it
 // after all earlier submits on the queue (barrier scopes cover everything earlier in submission order). Turnip on KGSL can
-// resolve binary semaphore waits on the CPU, which delays each submit until the previous one finished on the GPU.
-static bool UseSubmitSemaphoreChain()
+// resolve binary semaphore waits on the CPU, and ARM Mali CSF serializes chained binary semaphores across submits
+// (+14% FPS in Bayonetta 2, +7% in BotW, locked 30 FPS in NFS MW U on Mali-G615).
+// Default auto (-1) disables sem_chain ONLY on ARM Mali (vendorID 0x13B5) so Adreno/Turnip/Xclipse stay unchanged.
+static bool UseSubmitSemaphoreChain(bool isMali)
 {
-	static const bool s_chain = PerfLog::Tunable("sem_chain", 1) != 0;
-	return s_chain;
+	static const sint64 s_mode = PerfLog::Tunable("sem_chain", -1);
+	return s_mode > 0 || (s_mode < 0 && !isMali);
 }
 
-static void CmdQueueOrderBarrier(VkCommandBuffer cmd)
+static void CmdQueueOrderBarrier(VkCommandBuffer cmd, bool isMali)
 {
-	if (UseSubmitSemaphoreChain())
+	if (UseSubmitSemaphoreChain(isMali))
 		return;
 	VkMemoryBarrier barrier{};
 	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -2662,7 +2664,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 
 	// signal current command buffer semaphore
 	VkSemaphore signalSemArray[2];
-	const bool semChain = UseSubmitSemaphoreChain();
+	const bool semChain = UseSubmitSemaphoreChain(m_isMali);
 	if (!semChain)
 	{
 		submitInfo.signalSemaphoreCount = signalSemaphore != VK_NULL_HANDLE ? 1 : 0;
@@ -2731,7 +2733,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	vkBeginCommandBuffer(m_state.currentCommandBuffer, &beginInfo);
-	CmdQueueOrderBarrier(m_state.currentCommandBuffer);
+	CmdQueueOrderBarrier(m_state.currentCommandBuffer, m_isMali);
 	PerfTimestampBegin();
 
 	// make sure some states are set for this command buffer
@@ -4867,7 +4869,7 @@ void VulkanRenderer::texture_loadSlice(LatteTexture* hostTexture, sint32 width, 
 			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 			vkBeginCommandBuffer(prologue, &beginInfo);
-			CmdQueueOrderBarrier(prologue);
+			CmdQueueOrderBarrier(prologue, m_isMali);
 			m_prologueBegun = true;
 		}
 		m_state.currentCommandBuffer = prologue;
