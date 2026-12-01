@@ -45,11 +45,13 @@
 | **Batman: Arkham City Armored Edition** | System Mali `r44p1` (`720p` nativo) | **56,5 FPS** (`1% low 27,7`, `46–60 FPS` combate) | **Ouro (Unreal Engine 3)** — combate com 6 inimigos fluido e visual impecavel |
 | **Bayonetta 2** | System Mali `r44p1` (`720p` nativo) | **53,8 FPS** (`1% low 24,8`, picos `59 FPS`) | **Ouro (+31,9% vs `v0.2-beta`)** — crash `AX_DEV_RMT` corrigido (`ac179ef1`), stutters reduzidos em `-87,8%` |
 | **Call of Duty: Black Ops II** | System Mali `r44p1` (`720p` nativo) | **46,3 FPS** (`1% low 25,1`, `68%` GPU) | **Ouro (FPS 3D)** — campanha Angola fluida e sem artefatos visuais |
+| **FIFA Soccer 13** | System Mali `r44p1` (`720p` nativo) | **45,3 FPS** *(60 FPS em campo)* | **Ouro (60 FPS em campo)** — gramado verde íntegro, `50%` GPU |
 | **Assassin's Creed III** | System Mali `r44p1` (nativo) | **31,3 FPS** (`1% low 16,3`, picos `33 FPS`) | **Ouro — 100% corrigido (`01d39116` + `0d665ab9`)** — terreno intacto, zero explosão de ragdoll e zero apagão |
 | **ZombiU** | System Mali `r44p1` (`720p` nativo) | **30,1 FPS** (`1% low 28,5`, `0` >50 ms) | **Ouro (30 FPS cravados)** — Safe House 3D com zero stutters |
 | **The Legend of Zelda: Twilight Princess HD** | System Mali `r44p1` (`1080p` nativo) | **30,0 FPS** (`1% low 26,7`, `42%` GPU) | **Ouro (30 FPS cravados)** — Ordon Village impecável, apenas 3 quadros >50 ms |
 | **Resident Evil Revelations** | System Mali `r44p1` (`720p` nativo) | **29,9 FPS** (`1% low 25,5`, `63%` GPU in-game) | **Ouro (30 FPS cravados)** — navio 3D fluido, chuva e iluminação perfeitas |
 | **Deus Ex: Human Revolution DC** | System Mali `r44p1` (`720p` nativo) | **29,9 FPS** (`1% low 25,5`, `76%` GPU) | **Ouro (30 FPS cravados)** — laboratório Sarif limpo e estável |
+| **LEGO Batman 3: Beyond Gotham** | System Mali `r44p1` (`720p` nativo) | **29,6 FPS** (`1% low 20,8`, `56%` GPU) | **Ouro (30 FPS cravados)** — esgotos de Gotham limpos mesmo compilando `3.885` shaders |
 | **Need for Speed Most Wanted U (`v32`)** | System Mali `r44p1` + `BloomFix` + `1600x900` | **28,9 FPS** (`1% low 16,9`, alvo 30 FPS) | **Ouro (+11,6% vs `v0.2-beta`, `-74,6%` stutters)** — folhagem noturna 100% limpa (`17858057`), `57%` GPU |
 | **Darksiders Warmastered Edition** | System Mali `r44p1` (`1080p` nativo) | **28,7 FPS** *(30 FPS estáveis em combate)* | **Ouro (30 FPS)** — combate 3D fluido (`45–57%` GPU), zero glitches |
 | **The Legend of Zelda: Breath of the Wild** | System Mali `r44p1` + **`960x540`** + `Shadows Low (50%)` + `FPS++` | **27,0 FPS** (`1% low 17,1`, `72` >50ms) | **Muito Jogavel (+84,9% vs `v0.2-beta`!)** — praticamente dobra o FPS da `v0.2-beta` (`14,6 FPS`), 2× mais rapido e mais limpo que PanVK (`13,5 FPS`) |

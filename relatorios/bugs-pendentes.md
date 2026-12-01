@@ -1,6 +1,6 @@
 # Bugs Pendentes e Limitações Conhecidas — Fractal v0.3-dev
 
-**Última atualização:** 2026-12-01 21:29 WET (branch `run/2026-12-01`, HEAD `0d665ab9`)
+**Última atualização:** 2026-12-01 22:10 WET (branch `run/2026-12-01`, HEAD `0d665ab9`)
 
 ---
 
@@ -23,13 +23,13 @@
 - **Sintoma:** toda a cena 3D (ilha, oceano, Link) renderiza em **vermelho sólido**, restando apenas caixas de diálogo 2D (`relatorios/screenshots/drivers_mali/wwhd_mali_system_red.png`, `11,99 FPS`).
 - **Workaround comprovado (100% funcional):** trocar para **`PanVK-FristOneRR-V.3.7.0`** (Mesa 27.0.0-devel). Corrige 100% o visual e eleva para `15,08 FPS` em 1080p (**+25,8%**) e **`21,58 FPS` média / `30,95 FPS` máx** em `640×360` (**+80,0%**).
 
-### 2.2. *The Binding of Isaac: Rebirth* — Quadrante Preto Parcial no Chão (Xiaomi Mi A3 / Turnip Purple T30)
-- **Aparelho / Driver:** Xiaomi Mi A3 (Adreno 610), `Turnip Purple T30`.
-- **Sintoma:** em gameplay na masmorra (`12,14 FPS`), um quadrante do piso fica parcialmente preto.
+### 2.2. *The Binding of Isaac: Rebirth* — Piso da Sala Ausente/Parcial (Bug de Núcleo em Adreno e Mali)
+- **Aparelhos / Drivers:** Xiaomi Mi A3 (Adreno 610 / `Turnip Purple T30`, `12,14 FPS`) e POCO X6 Pro (Mali-G615 / System Mali `r44p1`, `56,1 FPS`, `0` >50 ms).
+- **Diagnóstico (`readback_dump=1`):** as paredes da sala (`15629800`, `1024×468`), personagens, lágrimas, portas e HUD renderizam normalmente, mas o FBO de piso da sala (`15429800`, `1024×468`) sai vazio (0 ou apenas 1 de 4 quadrantes preenchidos) independentemente de `AsyncCompile` (`true`/`false`) e de `Singlecore`/`Multicore`.
 
 ### 2.3. *Splinter Cell: Blacklist* (`000500001010e300`) — Crash Intermitente de Heap no Guest + Geometria de Missão (Problema Conhecido do Cemu)
 - **Aparelho / Driver:** POCO X6 Pro (`0d665ab9`, System Mali `r44p1`), cena `scb_fl`.
-- **Sintoma:** roda a `30 FPS` durante a abertura/telejornal até `126s`, quando `OSSched[core=1]` falha com `SIGSEGV` (`fault addr 0x6e633d2769`) ao ler o ponteiro de freelist em `0x34f5dffc` sobrescrito por ASCII `"c='i"` (corrupção intermitente de memória do guest já observada historicamente em `fec3837f` / Cemu upstream, somada ao bug conhecido de cidade invisível em missões).
+- **Sintoma:** na rodada #1, `OSSched[core=1]` falhou aos `126s` com `SIGSEGV` (`fault addr 0x6e633d2769`) ao ler o ponteiro de freelist em `0x34f5dffc` sobrescrito por ASCII `"c='i"`; na rodada #2, completou todos os `301s` a **`29,5 FPS`** (`30 FPS` estáveis) sem crash — confirmando corrupção intermitente de memória do guest já observada historicamente em `fec3837f` / Cemu upstream (somada ao bug conhecido de cidade invisível em missões).
 
 ### 2.4. Drivers Incompatíveis / Instáveis Documentados
 - **`malisx2 0.4.0` (`v1.r44p1-malisx2`) no RG Cube:** menus a 60 FPS, mas **trava (`0,00 FPS` / `0 draws`)** ao carregar combate 3D (*Injustice: Gods Among Us*).

@@ -76,7 +76,11 @@ Todas as medições abaixo usam cenas idênticas, mesmos Graphic Packs e driver 
 | **Resident Evil Revelations** | Capcom MT Framework | `rer_jogo` (`170–290s`, Jill no navio) | **29,9** | **25,5** | 7 | 26% *(63% in-game)* | **OK** — 30 FPS cravados, água/chuva/personagem limpos (`screenshots/aaa_sweep/pocox6_rer_30fps.png`) |
 | **Deus Ex: Human Revolution DC** | Crystal Engine | `dxhr_fl` (`150–290s`, laboratório Sarif) | **29,9** | **25,5** | 7 | 76–79% | **OK** — 30 FPS cravados, iluminação volumétrica intacta (`screenshots/aaa_sweep/pocox6_dxhr_30fps.png`) |
 | **Darksiders Warmastered Edition** | Vigil Engine | `dsw_fl` (`380–470s`, combate War na cidade) | **28,7** | **17,6** | 22 | 22% *(45–57% combate)* | **OK** — 30 FPS estáveis em combate 3D real (`screenshots/aaa_sweep/pocox6_dsw_30fps.png`) |
-| **Splinter Cell Blacklist** | Ubisoft LEAD | `scb_fl` (`0–126s`) | 29,4 | 20,2 | 15 | 24% | **Crash `SIGSEGV` aos `126s`** — corrupção intermitente de heap do guest (`0x633d2769` `"c='i"` na freelist em `0x34f5dffc`); documentado em [bugs-pendentes.md](../bugs-pendentes.md) |
+| **LEGO Batman 3: Beyond Gotham** | TT Games | `lego_b3_fl` (`260–350s`, esgotos de Gotham) | **29,6** | **20,8** | 15 | 56% | **OK** — 30 FPS cravados mesmo compilando `3.885` shaders, reflexos/água limpos (`screenshots/aaa_sweep/pocox6_legob3_30fps.png`) |
+| **FIFA Soccer 13** | EA Impact | `fifa13_fl` (`200–290s`, arena de treino) | **45,3** *(60 FPS arena)* | **24,4** | 15 | 38% *(50% arena)* | **OK** — **60 FPS** estáveis em campo com **gramado verde íntegro** (`screenshots/aaa_sweep/pocox6_fifa13_60fps.png`) |
+| **Call of Duty: Ghosts** | IW 6.0 | `codghosts_fl` (`200–290s`, menu/boot) | **60,1** | **48,8** | **0** | 16% | **OK** — boot e menus a 60 FPS sem crash (cena caiu em diálogo offline EULA) |
+| **The Binding of Isaac: Rebirth** | Nicalis | `isaac_fl` (`200–290s`, masmorra) | **56,1** | **29,5** | **0** | 35% | **Parcial** — 56–60 FPS estáveis, paredes/HUD/Isaac perfeitos, mas 3–4 quadrantes do piso FBO `1024×468` faltam (bug de núcleo em Adreno e Mali; ver [bugs-pendentes.md](../bugs-pendentes.md)) |
+| **Splinter Cell Blacklist** | Ubisoft LEAD | `scb_fl` (2 rodadas) | **29,5** | **19,8** | 19 | 24% *(52–60% in-game)* | **Intermitente** — rodada #1 deu `SIGSEGV` de heap do guest aos `126s` (`0x633d2769` `"c='i"`); rodada #2 completou todos os `301s` a `29,5 FPS` sem crash (ver [bugs-pendentes.md](../bugs-pendentes.md)) |
 
 ---
 

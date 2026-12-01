@@ -1,7 +1,7 @@
 # Resumo da Run Autônoma do Fractal
 
 - **Início da run:** Terça-feira, 01/12/2026, 08:14 WET (Lisboa / UTC+0)
-- **Última atualização:** Terça-feira, 01/12/2026, 21:29 WET
+- **Última atualização:** Terça-feira, 01/12/2026, 22:10 WET
 - **Prazo final:** Sexta-feira, 04/12/2026, 19:00 WET (Lisboa / UTC+0)
 - **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `0d665ab9` (15 commits à frente de `origin/main` `37c0fd8d`)
 - **Linha de base publicada:** `v0.2-beta` (`4fef8fde`, `versionCode=4`), salva em `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`
@@ -38,7 +38,7 @@
   - *Breath of the Wild* (`540p`): `14,6 -> 27,0 FPS` (**+84,9%** avg, **-90,9%** stutters >50 ms `789 -> 72`).
   - *Bayonetta 2* (`720p`): `40,8 -> 53,8 FPS` (**+31,9%** avg, **+51,2%** 1% low, **-87,8%** stutters >50 ms `90 -> 11`).
   - *NFS Most Wanted U v32* (`1600x900` + BloomFix): `25,9 -> 28,9 FPS` (**+11,6%** avg, **-74,6%** stutters >50 ms `236 -> 60`).
-  - **Varredura multi-engine AAA na `0d665ab9` (System Mali `r44p1`):** *Batman: Arkham City* (**`56,5 FPS`**), *Call of Duty: Black Ops II* (**`46,3 FPS`**), *ZombiU* (**`30,1 FPS`**, `0` >50 ms), *Resident Evil Revelations* (**`29,9 FPS`**), *Deus Ex: Human Revolution DC* (**`29,9 FPS`**) e *Darksiders Warmastered* (**`28,7 FPS`** / `30 FPS` em combate) validados sem regressões visuais ou crashes. (*Splinter Cell Blacklist* registrou crash intermitente de heap do guest aos `126s`, documentado em [bugs-pendentes.md](bugs-pendentes.md).)
+  - **Varredura multi-engine AAA na `0d665ab9` (System Mali `r44p1`, 10 jogos / 9 engines):** *Batman: Arkham City* (**`56,5 FPS`**), *Call of Duty: Black Ops II* (**`46,3 FPS`**), *FIFA Soccer 13* (**`45,3 FPS`** / `60 FPS` em campo, gramado verde íntegro), *ZombiU* (**`30,1 FPS`**, `0` >50 ms), *Resident Evil Revelations* (**`29,9 FPS`**), *Deus Ex: Human Revolution DC* (**`29,9 FPS`**), *LEGO Batman 3* (**`29,6 FPS`**, `3.885` shaders), *Darksiders Warmastered* (**`28,7 FPS`** / `30 FPS` em combate) e *CoD: Ghosts* (boot **`60,1 FPS`**, `0` >50 ms) validados sem regressões visuais ou crashes. (*Splinter Cell Blacklist* completou `301s` a `29,5 FPS` na rodada #2 após crash intermitente de heap do guest na #1; *Binding of Isaac* rodou a `56,1 FPS` com piso FBO parcial em ambos Adreno e Mali — ambos documentados em [bugs-pendentes.md](bugs-pendentes.md).)
 - **AYN Odin 3 (Adreno 830, `Turnip Gen8 V39-patched`) — zero regressão em não-Mali:**
   - *Breath of the Wild* (`1080p` + `FPS++`): `54,56 -> 58,15 FPS` (**+6,6%**; `720p` crava `59,95 FPS`; `1440p 2K` roda a `38,33 FPS`; revalidado pós-`0d665ab9` a **`60,1 FPS`** / `0` quadros >50 ms no Shrine of Resurrection em `1080p`).
 - **Anbernic RG Cube (Mali-G57 MC4, System `r40p0`):**
