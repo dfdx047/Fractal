@@ -4466,9 +4466,11 @@ VkDescriptorPool VulkanRenderer::CreateDescriptorPoolObject()
 
 VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter)
 {
+	auto* view = texViewVk->GetSamplerView(LatteTextureViewVk::LATTE_RGBA_SWIZZLE);
+	VkSampler sampler = texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
 	uint64 hash = 0;
-	hash += (uint64)texViewVk->GetViewRGBA();
-	hash += (uint64)texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
+	hash += (uint64)view;
+	hash += (uint64)sampler;
 
 	const auto it = m_backbufferBlitDescriptorSetCache.find(hash);
 	if (it != m_backbufferBlitDescriptorSetCache.cend())
@@ -4487,8 +4489,8 @@ VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorS
 
 	VkDescriptorImageInfo imageInfo = {};
 	imageInfo.imageLayout = static_cast<LatteTextureVk*>(texViewVk->baseTexture)->GetDefaultLayout();
-	imageInfo.imageView = texViewVk->GetViewRGBA()->m_textureImageView;
-	imageInfo.sampler = texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
+	imageInfo.imageView = view->m_textureImageView;
+	imageInfo.sampler = sampler;
 
 	VkWriteDescriptorSet descriptorWrites[2]{};
 
