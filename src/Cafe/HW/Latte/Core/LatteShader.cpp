@@ -1135,7 +1135,7 @@ void LatteSHRC_UpdateActiveShaders()
 	hasher.MixIn(b, c);
 
 	constexpr uint32 PA_CL_VTE_CNTL_MASK = 0x3F; // viewport scale and offset enable bits
-	constexpr uint32 PA_CL_CLIP_CNTL_MASK = 1 << 19; // DX_CLIP_SPACE_DEF (halfZ)
+	constexpr uint32 PA_CL_CLIP_CNTL_MASK = (1 << 19) | (1 << 22); // DX_CLIP_SPACE_DEF (halfZ) | DX_RASTERIZATION_KILL (discard)
 	constexpr uint32 VGT_PRIMITIVE_TYPE_MASK = 0x3F;
 	constexpr uint32 SPI_PS_IN_CONTROL_0_MASK = 0x3F | (1 << 8) | (0x1F << 10) | (0xF << 15) | (0x7F << 19);
 	constexpr uint32 SPI_PS_IN_CONTROL_1_MASK = 0x1FF << 8; // front-face settings (gl_FrontFacing)

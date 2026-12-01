@@ -20,7 +20,11 @@ RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader,
 
 	gsSrc.append("#version 450\r\n");
 
-	LatteShaderPSInputTable* psInputTable = LatteSHRC_GetPSInputTable();
+	// Build PS input table locally from latteRegister instead of reading the global LatteSHRC_GetPSInputTable(),
+	// which is stale/racy during multi-threaded vkpipeline.bin cache preloading after LatteShaderCache_Load().
+	LatteShaderPSInputTable psInputTableLocal{};
+	LatteShader_CreatePSInputTable(&psInputTableLocal, latteRegister.GetRawView());
+	LatteShaderPSInputTable* psInputTable = &psInputTableLocal;
 
 	// layout
 	gsSrc.append("layout(triangles) in;\r\n");
