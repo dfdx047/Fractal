@@ -144,6 +144,7 @@ struct LatteDecompilerShader
 	LatteConst::ShaderType shaderType;
 	uint64 baseHash{0};
 	uint64 auxHash{0};
+	uint64 legacyAuxHash{0};
 	// vertex shader
 	struct LatteFetchShader* compatibleFetchShader{};
 	// error tracking

@@ -346,7 +346,11 @@ void LatteShader_CreateRendererShader(LatteDecompilerShader* shader, bool compil
 	// check if a custom shader is present
 	std::string shaderSrc;
 
-	const std::string* customShaderSrc = GraphicPack2::FindCustomShaderSource(shader->baseHash, shader->auxHash, gpShaderType, g_renderer->GetType() == RendererAPI::Vulkan, g_renderer->GetType() == RendererAPI::Metal);
+	const bool isVulkan = g_renderer->GetType() == RendererAPI::Vulkan;
+	const bool isMetal = g_renderer->GetType() == RendererAPI::Metal;
+	const std::string* customShaderSrc = GraphicPack2::FindCustomShaderSource(shader->baseHash, shader->auxHash, gpShaderType, isVulkan, isMetal);
+	if (!customShaderSrc && shader->legacyAuxHash != shader->auxHash)
+		customShaderSrc = GraphicPack2::FindCustomShaderSource(shader->baseHash, shader->legacyAuxHash, gpShaderType, isVulkan, isMetal);
 	if (customShaderSrc)
 	{
 		shaderSrc.assign(*customShaderSrc);
@@ -629,6 +633,34 @@ uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* cont
 	return auxHash + auxHashTex;
 }
 
+uint64 LatteSHRC_CalcLegacyVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
+{
+	uint64 auxHash = 0;
+	if (vertexShader->hasStreamoutBufferWrite)
+	{
+		for (uint32 i = 0; i < LATTE_NUM_STREAMOUT_BUFFER; i++)
+		{
+			if (!vertexShader->streamoutBufferWriteMask[i])
+				continue;
+			uint32 bufferStride = contextRegisters[mmVGT_STRMOUT_VTX_STRIDE_0 + i * 4];
+			auxHash = std::rotl<uint64>(auxHash, 7);
+			auxHash += (uint64)bufferStride;
+		}
+	}
+	uint64 auxHashTex = 0;
+	for (uint8 i = 0; i < vertexShader->textureUnitListCount; i++)
+	{
+		uint8 t = vertexShader->textureUnitList[i];
+		uint32 word4 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 4];
+		if ((word4 & 0x300) == 0x100)
+		{
+			auxHashTex = std::rotl<uint64>(auxHashTex, 7);
+			auxHashTex += 0x333;
+		}
+	}
+	return auxHash + auxHashTex;
+}
+
 uint64 LatteSHRC_CalcGSAuxHash(LatteDecompilerShader* geometryShader)
 {
 	// todo - include texture types in aux hash similar to how it is already done in pixel shader
@@ -670,6 +702,30 @@ uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* conte
 	}
 
 
+	return auxHash;
+}
+
+uint64 LatteSHRC_CalcLegacyPSAuxHash(LatteDecompilerShader* pixelShader, uint32* contextRegisters)
+{
+	uint64 auxHash = 0;
+	auxHash = (auxHash >> 3) | (auxHash << 61);
+	auxHash += (uint64)contextRegisters[mmCB_SHADER_MASK];
+	uint8 alphaTestFunc = contextRegisters[Latte::REGADDR::SX_ALPHA_TEST_CONTROL] & 0x7;
+	uint8 alphaTestEnable = (contextRegisters[Latte::REGADDR::SX_ALPHA_TEST_CONTROL] >> 3) & 1;
+	if (alphaTestEnable)
+	{
+		auxHash += (uint64)alphaTestFunc;
+		auxHash = (auxHash >> 3) | (auxHash << 61);
+		auxHash += 1;
+	}
+	for (uint8 i = 0; i < pixelShader->textureUnitListCount; i++)
+	{
+		uint8 t = pixelShader->textureUnitList[i];
+		uint32 word0 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS + t * 7 + 0];
+		uint32 dim = (word0 & 7);
+		auxHash = (auxHash << 3) | (auxHash >> 61);
+		auxHash += (uint64)dim;
+	}
 	return auxHash;
 }
 
@@ -752,16 +808,19 @@ LatteDecompilerShader* LatteShader_CreateShaderFromDecompilerOutput(LatteDecompi
 		{
 			uint64 vsAuxHash = LatteSHRC_CalcVSAuxHash(shader, contextRegister);
 			shader->auxHash = vsAuxHash;
+			shader->legacyAuxHash = LatteSHRC_CalcLegacyVSAuxHash(shader, contextRegister);
 		}
 		else if (decompilerOutput.shaderType == LatteConst::ShaderType::Geometry)
 		{
 			uint64 gsAuxHash = LatteSHRC_CalcGSAuxHash(shader);
 			shader->auxHash = gsAuxHash;
+			shader->legacyAuxHash = gsAuxHash;
 		}
 		else if (decompilerOutput.shaderType == LatteConst::ShaderType::Pixel)
 		{
 			uint64 psAuxHash = LatteSHRC_CalcPSAuxHash(shader, contextRegister);
 			shader->auxHash = psAuxHash;
+			shader->legacyAuxHash = LatteSHRC_CalcLegacyPSAuxHash(shader, contextRegister);
 		}
 		else
 			cemu_assert_debug(false);
@@ -769,6 +828,7 @@ LatteDecompilerShader* LatteShader_CreateShaderFromDecompilerOutput(LatteDecompi
 	else
 	{
 		shader->auxHash = optionalAuxHash;
+		shader->legacyAuxHash = optionalAuxHash;
 	}
 	return shader;
 }
