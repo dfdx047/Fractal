@@ -1,5 +1,8 @@
 package dev.dfd.fractal.common.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -10,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +26,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import dev.dfd.fractal.common.settings.GuiSettings
 import dev.dfd.fractal.common.ui.theme.BackdropHost
 import dev.dfd.fractal.common.ui.theme.BackgroundKind
@@ -71,6 +77,7 @@ fun ThemedContent(
         customAccentColor = gui.customAccentColor,
     ) {
         val tokens = FractalTheme.tokens
+        SyncSystemBars(darkBackdrop = tokens.isDark)
         CompositionLocalProvider(LocalFocusedGameArt provides focusedArt, LocalGuiSettings provides gui) {
             if (!showBackground) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -110,6 +117,24 @@ fun ThemedContent(
             }
         }
     }
+}
+
+/** Syncs status/navigation bar icon contrast with the active Fractal backdrop (not just the OS dark-mode flag). */
+@Composable
+fun SyncSystemBars(darkBackdrop: Boolean, darkNavBar: Boolean = darkBackdrop) {
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkBackdrop
+        controller.isAppearanceLightNavigationBars = !darkNavBar
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

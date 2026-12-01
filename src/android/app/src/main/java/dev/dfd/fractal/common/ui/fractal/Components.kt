@@ -196,7 +196,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier, icon: ImageVector? =
             .fractalSurface(
                 FractalTheme.shapes.chip,
                 FractalTheme.surface,
-                if (highlight) colors.accent.copy(alpha = 0.22f) else colors.surfaceHigh,
+                if (highlight) colors.selected else colors.surfaceHigh,
             )
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

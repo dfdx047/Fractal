@@ -237,7 +237,7 @@ fun WallpaperPicker(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 6)
+        val columns = (maxWidth / 128.dp).toInt().coerceIn(2, 6)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WallpaperId.entries.chunked(columns).forEach { row ->
                 Row(
@@ -269,7 +269,7 @@ fun WallpaperPicker(
                                     wallpaperName(id),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = FractalTheme.colors.text,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(

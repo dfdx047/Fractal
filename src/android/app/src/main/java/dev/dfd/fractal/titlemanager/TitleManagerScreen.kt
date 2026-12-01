@@ -633,11 +633,10 @@ private fun TitleEntryListItem(
             TitleEntryIcon(titleEntry.type)
             Text(
                 modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .basicMarquee(iterations = Int.MAX_VALUE)
-                    .weight(1.0f),
+                    .weight(1.0f)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 text = titleEntry.name,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,

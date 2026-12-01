@@ -75,6 +75,7 @@ fun FractalScreen(
                     .fillMaxSize()
                     .screenFocusContainer(focus, loading = loading)
                     .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,

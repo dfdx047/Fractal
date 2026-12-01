@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import dev.dfd.fractal.common.ui.components.FractalAlertDialog
+import dev.dfd.fractal.common.ui.components.SyncSystemBars
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -226,6 +228,8 @@ fun LibraryScreen(
     }
 
     val carouselBackdrop = view == LibraryView.CAROUSEL && selected != null && tokens.background != BackgroundKind.GAME_ART
+    // Even in Material You light mode, the Carousel blurred game-art backdrop is dark behind the status bar
+    SyncSystemBars(darkBackdrop = tokens.isDark || carouselBackdrop, darkNavBar = tokens.isDark || carouselBackdrop)
     val isGlassTheme = tokens.id == FractalThemeId.LIQUID_GLASS || tokens.id == FractalThemeId.BLUR
     val carouselBlurDp = if (isGlassTheme) {
         (4f + ((gui?.glassBlurIntensity ?: 60).coerceIn(0, 100) / 100f) * 32f).dp
@@ -261,10 +265,17 @@ fun LibraryScreen(
         }
 
         // the status bar stays visible on phones in portrait: keep the header below it, like FractalScreen does
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom))
+        ) {
+            // Material You's left rail works on landscape/tablets; on portrait phones and 1:1 screens (< 600 dp)
+            // adapt to a top bar so covers and cards keep the full width.
+            val effectiveNav = if (tokens.nav == NavStyle.RAIL && maxWidth < 600.dp) NavStyle.TOP_BAR else tokens.nav
             val navBar: @Composable (Modifier) -> Unit = { modifier ->
                 LibraryNavBar(
-                    style = tokens.nav,
+                    style = effectiveNav,
                     view = view,
                     onViewChange = { setView(it) },
                     searchOpen = searchOpen,
@@ -305,7 +316,7 @@ fun LibraryScreen(
                 }
             }
 
-            when (tokens.nav) {
+            when (effectiveNav) {
                 NavStyle.RAIL -> Row(Modifier.fillMaxSize()) {
                     navBar(Modifier.fillMaxHeight())
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -333,24 +344,24 @@ fun LibraryScreen(
 
                 NavStyle.FLOATING_PILL -> if (view == LibraryView.CAROUSEL) {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                             navBar(Modifier)
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            content(PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+                            content(PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp))
                         }
                     }
                 } else {
                     Box(Modifier.fillMaxSize()) {
-                        content(PaddingValues(start = 24.dp, end = 24.dp, top = 76.dp, bottom = 16.dp))
-                        navBar(Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                        content(PaddingValues(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 16.dp))
+                        navBar(Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                 }
 
                 NavStyle.TOP_BAR -> Column(Modifier.fillMaxSize()) {
                     navBar(Modifier.fillMaxWidth())
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        content(PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+                        content(PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp))
                     }
                 }
             }
@@ -494,7 +505,11 @@ private fun LibraryNavBar(
                                 .padding(horizontal = 18.dp, vertical = 6.dp)
                             onDarkBackdrop -> Modifier
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .background(Color.Black.copy(alpha = 0.24f), RoundedCornerShape(50))
+                                .background(
+                                    if (FractalTheme.tokens.isDark) Color.Black.copy(alpha = 0.24f)
+                                    else FractalTheme.colors.surface.copy(alpha = 0.88f),
+                                    RoundedCornerShape(50),
+                                )
                                 .padding(horizontal = 14.dp, vertical = 4.dp)
                             else -> Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
                         }
@@ -606,22 +621,25 @@ fun ActionSheet(title: String, onDismiss: () -> Unit, content: @Composable () ->
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
-                .widthIn(min = 320.dp, max = 460.dp)
+                .padding(vertical = 12.dp)
+                .widthIn(min = 300.dp, max = 460.dp)
                 .fractalSurface(FractalTheme.shapes.panel, FractalTheme.surface, MaterialTheme.colorScheme.surfaceContainer)
-                .padding(20.dp),
+                .padding(18.dp),
         ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                color = FractalTheme.colors.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = FractalTheme.colors.border.copy(alpha = 0.55f))
+            Spacer(Modifier.height(10.dp))
             Column(
                 Modifier.weight(1f, fill = false).focusOnOpen().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = FractalTheme.colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
                 content()
             }
             // pinned under the actions, so it stays in view while they scroll

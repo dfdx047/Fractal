@@ -14,13 +14,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -166,34 +170,52 @@ fun ColumnScope.DriversContent(viewModel: DriversViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GpuCard(gpu: Gpu?, supportsCustomDrivers: Boolean) {
+    val showExperimental = supportsCustomDrivers && (gpu?.vendor == GpuVendor.MALI || gpu?.vendor == GpuVendor.XCLIPSE)
+    val renderer = gpu?.renderer?.takeIf { it.isNotBlank() }
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(FractalIcons.Chip, null, tint = FractalTheme.colors.accent, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(gpu?.displayName ?: tr("Detecting GPU…"), style = MaterialTheme.typography.titleMedium, color = FractalTheme.colors.text)
-                Text(
-                    when {
-                        gpu == null -> ""
-                        supportsCustomDrivers && gpu.vendor == GpuVendor.ADRENO ->
-                            tr("Turnip (Mesa) drivers for this GPU are listed below")
-                        supportsCustomDrivers && gpu.vendor == GpuVendor.MALI ->
-                            tr("Experimental: PanVK and malisx2 drivers for this GPU are listed below. If a driver fails, Fractal goes back to the system driver.")
-                        supportsCustomDrivers && gpu.vendor == GpuVendor.XCLIPSE ->
-                            tr("Experimental: RADV (Mesa) drivers for Samsung Xclipse are listed below. If a driver fails, Fractal goes back to the system driver.")
-                        else -> tr("Custom drivers are not supported on this GPU; the system driver is used")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = FractalTheme.colors.textSecondary,
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 560.dp
+            Row(verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically) {
+                Icon(FractalIcons.Chip, null, tint = FractalTheme.colors.accent, modifier = Modifier.padding(top = if (compact) 2.dp else 0.dp).size(28.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(gpu?.displayName ?: tr("Detecting GPU…"), style = MaterialTheme.typography.titleMedium, color = FractalTheme.colors.text)
+                    Text(
+                        when {
+                            gpu == null -> ""
+                            supportsCustomDrivers && gpu.vendor == GpuVendor.ADRENO ->
+                                tr("Turnip (Mesa) drivers for this GPU are listed below")
+                            supportsCustomDrivers && gpu.vendor == GpuVendor.MALI ->
+                                tr("Experimental: PanVK and malisx2 drivers for this GPU are listed below. If a driver fails, Fractal goes back to the system driver.")
+                            supportsCustomDrivers && gpu.vendor == GpuVendor.XCLIPSE ->
+                                tr("Experimental: RADV (Mesa) drivers for Samsung Xclipse are listed below. If a driver fails, Fractal goes back to the system driver.")
+                            else -> tr("Custom drivers are not supported on this GPU; the system driver is used")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FractalTheme.colors.textSecondary,
+                    )
+                    if (compact && (showExperimental || renderer != null)) {
+                        Spacer(Modifier.height(2.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (showExperimental) StatusChip(tr("Experimental"))
+                            renderer?.let { StatusChip(it, Modifier.widthIn(max = 200.dp)) }
+                        }
+                    }
+                }
+                if (!compact) {
+                    if (showExperimental) {
+                        Spacer(Modifier.width(8.dp))
+                        StatusChip(tr("Experimental"))
+                    }
+                    renderer?.let {
+                        Spacer(Modifier.width(8.dp))
+                        StatusChip(it, Modifier.widthIn(max = 160.dp))
+                    }
+                }
             }
-            if (supportsCustomDrivers && (gpu?.vendor == GpuVendor.MALI || gpu?.vendor == GpuVendor.XCLIPSE)) {
-                StatusChip(tr("Experimental"))
-                Spacer(Modifier.width(8.dp))
-            }
-            gpu?.renderer?.takeIf { it.isNotBlank() }?.let { StatusChip(it, Modifier.widthIn(max = 160.dp)) }
         }
     }
 }
@@ -237,7 +259,7 @@ private fun DriverRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .heightIn(min = 60.dp)
             .clip(FractalTheme.shapes.card)
             .fractalSurface(FractalTheme.shapes.card, FractalTheme.surface, if (inUse) colors.selected else null),
         verticalAlignment = Alignment.CenterVertically,

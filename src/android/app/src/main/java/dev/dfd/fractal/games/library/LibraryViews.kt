@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -304,9 +305,15 @@ fun LibraryCarousel(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val portrait = maxHeight > maxWidth || maxWidth < 600.dp
         val availHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()).coerceAtLeast(240.dp)
+        // Compact height covers 1:1 handhelds (e.g. RG Cube 540x540 dp) and split-screen so cover + metadata + buttons all fit
+        val compactPortrait = portrait && availHeight < 560.dp
         // Landscape uses a sleek bottom bar (info on left, actions on right), freeing much more height for big covers
         val selectedSide = when {
-            portrait -> (maxWidth * 0.68f).coerceIn(230.dp, 280.dp)
+            portrait -> {
+                val byWidth = (maxWidth * 0.62f).coerceIn(160.dp, 268.dp)
+                val byHeight = (availHeight - if (compactPortrait) 220.dp else 248.dp).coerceIn(140.dp, 268.dp)
+                minOf(byWidth, byHeight)
+            }
             else -> (availHeight - 108.dp).coerceIn(158.dp, 240.dp)
         }
         // Center the first and last covers in the viewport so swiping can select every game
@@ -321,12 +328,12 @@ fun LibraryCarousel(
                 .padding(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding(),
-                ),
+                )
+                .then(if (portrait) Modifier.heightIn(min = availHeight) else Modifier),
             horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = if (portrait) Arrangement.Center else Arrangement.Top,
         ) {
-            if (portrait) {
-                Spacer(Modifier.height(10.dp))
-            } else {
+            if (!portrait) {
                 Spacer(Modifier.weight(0.45f))
             }
             LazyRow(
@@ -334,8 +341,21 @@ fun LibraryCarousel(
                 flingBehavior = snapFling,
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
-                contentPadding = PaddingValues(horizontal = carouselHorizontalPad, vertical = if (portrait) 18.dp else 14.dp),
-                modifier = Modifier.fillMaxWidth().height(selectedSide + if (portrait) 40.dp else 32.dp),
+                contentPadding = PaddingValues(
+                    horizontal = carouselHorizontalPad,
+                    vertical = when {
+                        compactPortrait -> 10.dp
+                        portrait -> 18.dp
+                        else -> 14.dp
+                    },
+                ),
+                modifier = Modifier.fillMaxWidth().height(
+                    selectedSide + when {
+                        compactPortrait -> 24.dp
+                        portrait -> 40.dp
+                        else -> 32.dp
+                    }
+                ),
             ) {
                 itemsIndexed(games, key = { _, g -> g.path }) { index, g ->
                     val isCurrent = g == game
@@ -362,17 +382,17 @@ fun LibraryCarousel(
                         .padding(horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(if (compactPortrait) 8.dp else 14.dp))
                     Text(
                         game.name ?: "",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = if (compactPortrait) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(if (compactPortrait) 6.dp else 10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -391,7 +411,7 @@ fun LibraryCarousel(
                         }
                         if (game.isFavorite) StatusChip(tr("Favorite"), icon = FractalIcons.Star)
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(if (compactPortrait) 10.dp else 18.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
