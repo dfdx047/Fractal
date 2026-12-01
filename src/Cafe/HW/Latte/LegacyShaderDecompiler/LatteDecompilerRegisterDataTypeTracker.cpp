@@ -33,8 +33,13 @@ void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContex
 	if (shaderContext->analyzer.usesRelativeGPRWrite)
 	{
 		const bool isMetal = g_renderer && g_renderer->GetType() == RendererAPI::Metal; // the MSL emitter only has the array form
+		// Huge streamout vertex shaders with both indexed reads and writes (e.g. Watch Dogs vs dfb37d3546258850,
+		// 334 KB R600 -> 1.76 MB GLSL) OOM/abort the Qualcomm Gen8 shader compiler when expanded via relread_select.
+		// Keep relread_select on for non-streamout shaders (Pikmin 3), and default it off for streamout shaders (-1 = auto).
+		static const sint64 s_relreadSelect = PerfLog::Tunable("relread_select", -1);
+		const bool allowRelReadSelect = s_relreadSelect >= 0 ? (s_relreadSelect != 0) : !writesStreamout;
 		if (g_renderer && g_renderer->UseRelativeWriteSwitch() && !isMetal && !shaderContext->analyzer.relativeGPRWriteNeedsArray &&
-			(!shaderContext->analyzer.usesRelativeGPRRead || PerfLog::Tunable("relread_select", 1) != 0))
+			(!shaderContext->analyzer.usesRelativeGPRRead || allowRelReadSelect))
 		{
 			shaderContext->typeTracker.switchRelativeGPRWrites = true;
 			// With indexed reads as well the compiler still crashes on any dynamically indexed GPR array (Pikmin 3: an
