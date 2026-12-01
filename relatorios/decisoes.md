@@ -1,0 +1,89 @@
+# Registro de Decisões Autônomas
+
+Cada decisão tomada sem intervenção do usuário durante a run autônoma (01/12/2026 – 04/12/2026), com data/hora (Lisboa / WET) e justificativa.
+
+---
+
+### 2026-12-01 08:15 WET — Branch base `run/2026-12-01` criada a partir do HEAD local (`75fa8b8f`)
+- **Contexto:** A branch `main` local já possuía 4 commits prontos e validados pelo usuário na sessão anterior (`095541c7` UI/auto-updater/OneUI drivers, `94b793eb` tag de GPU no `vkpipeline.bin` + `LOAD_OP_DONT_CARE`, `67f4643f` barreiras fragment-only na Mali, `75fa8b8f` otimizações Mali CSF + perfil Bayonetta 2).
+- **Decisão:** Criar `run/2026-12-01` a partir de `75fa8b8f` em vez de descartar esse trabalho, mantendo `v0.2-beta` (`4fef8fde`, publicado no GitHub) como linha de base oficial de comparação (`APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`).
+- **Motivo:** O prompt pede explicitamente para continuar a partir do trabalho já feito e comparar a versão publicada (`v0.2-beta`) contra a nova versão desta atualização.
+
+### 2026-12-01 08:16 WET — Cemu oficial de referência clonado fora do projeto
+- **Contexto:** O repositório do Fractal não contém mais o código de PC; o prompt orienta usar o Cemu oficial em pasta separada.
+- **Decisão:** Clonado `https://github.com/cemu-project/Cemu.git` em `/home/dfdx047/AndroidStudioProjects/Fractal-trabalho/referencia/cemu-upstream`, mantendo tudo dentro de `/home/dfdx047/AndroidStudioProjects` conforme preferência global.
+- **Motivo:** Permite comparar diretamente o código recente do Cemu (Latte/Vulkan, recompilador PPC, coreinit/gx2/nn_*) com o Fractal sem poluir o repositório do projeto.
+
+### 2026-12-01 08:16 WET — Retroid Pocket 5 excluído dos testes da run
+- **Contexto:** O RP5 está conectado no Wi-Fi (`192.168.1.89:5555`), mas a tabela da seção 4 do prompt define exatamente 4 aparelhos para esta run: AYN Odin 3, Poco X6 Pro, Anbernic RG Cube e Xiaomi Mi A3.
+- **Decisão:** Não executar modificações nem testes no RP5 durante a run; focar estritamente nos 4 aparelhos da tabela.
+- **Motivo:** Seguir exatamente o escopo solicitado e preservar o RP5 no modo `480+` configurado antes da run.
+
+### 2026-12-01 08:16 WET — Proteção rigorosa do armazenamento do POCO X6 Pro (2,5 GB livres)
+- **Contexto:** O POCO X6 Pro tem apenas 2,5 GB livres no `/storage/emulated`, mas já possui 25 jogos Wii U instalados (incluindo `Assassin's Creed III`, `Splinter Cell Blacklist`, `BotW`, `Bayonetta 2`, `NFS MW U`, `ZombiU`, `SM3DW`, etc.).
+- **Decisão:** Nunca copiar `.wua` novos para o POCO X6 Pro; testar apenas com os jogos já presentes nele e usar o Odin 3 (21 GB internos + 191 GB no microSD) para os testes dos jogos da Ubisoft que precisem ser copiados e removidos em seguida.
+- **Motivo:** Cumprir a seção 6 (nunca lotar o dispositivo nem apagar arquivos pré-existentes do usuário).
+
+### 2026-12-01 08:40 WET — POCO X6 Pro encontrado com tela bloqueada (`secure=true`)
+- **Contexto:** Ao iniciar o primeiro teste no POCO X6 Pro (`192.168.1.212:5555`), `dumpsys window policy` informou `Keyguard showing=true, secure=true`.
+- **Decisão:** Não tentar contornar nem desbloquear o keyguard seguro. Prosseguir os testes autônomos nos aparelhos desbloqueados (Odin 3, RG Cube, Mi A3) e documentar o bloqueio de tela do POCO X6 Pro (reaproveitando também os dados A/B reais já medidos no POCO X6 Pro em 23–24/11 para Mali-G615 e retestando no POCO se a tela for desbloqueada depois).
+- **Motivo:** Respeitar rigorosamente o controle de acesso do dispositivo.
+
+### 2026-12-01 08:50 WET — Odin 3 entrou em tela de bloqueio segura (`secure=true`) durante cópia de 13 GB
+- **Contexto:** Durante os ~24 minutos de cópia Wi-Fi de `WATCH DOGS.wua` (13 GB, MD5 verificado), a tela do Odin 3 (`192.168.1.203:5555`) bloqueou com keyguard seguro (`showing=true, secure=true`).
+- **Decisão:** Não tentar contornar o keyguard seguro. Continuar o diagnóstico técnico dos jogos da Ubisoft via análise de código/cache/RE + `cemu-upstream` + testes no RG Cube (desbloqueado, `secure=false`, 13 GB livres), e executar em paralelo as prioridades 2 (Launcher vertical/1:1), 3 (compatibilidade/drivers/packs) e 4 (Xiaomi Mi A3) nos aparelhos desbloqueados (`RG Cube` e `Mi A3`). Se o Odin 3 ou POCO X6 Pro forem desbloqueados ao longo da run até sexta 19:00, retomar imediatamente a validação em tempo real neles.
+- **Motivo:** Respeito estrito ao controle de acesso do dispositivo + aproveitamento contínuo do prazo até sexta 19:00.
+
+### 2026-12-01 09:34 WET — Correções do Launcher em retrato (Mi A3) e 1:1 (RG Cube) (`2394fa9a`)
+- **Contexto:** Auditoria completa tela por tela no Mi A3 (`720×1560`, modo claro no Android) e no RG Cube (`720×720`, 1:1) revelou 9 problemas reais de layout/contraste (barra de status preta sobre fundo escuro, botões do Carrossel cortados na tela 1:1, rail lateral do Material You espremendo retrato, chip de destaque ilegível sobre fundo escuro, menu "Mais" sem cabeçalho fixo, barra de gestos sobrepondo configurações, títulos cortados no Gerenciador de títulos, card Mali espremido em Drivers, nomes de papel de parede truncados).
+- **Decisão:** Corrigir os 9 itens mantendo 100% do layout paisagem intacto (`NavStyle.RAIL` permanece em telas `>= 600 dp`, Carrossel paisagem intacto) e validar antes/depois em ambos os aparelhos com screenshots salvos em `relatorios/screenshots/`.
+- **Motivo:** Atender integralmente a prioridade 2 do prompt sem regressão visual na paisagem.
+
+### 2026-12-01 09:42 WET — Port de correções cirúrgicas do Cemu upstream (`1e48403a`, `54d79339`)
+- **Contexto:** Comparação do branch `run/2026-12-01` com `cemu-upstream` (`097020d`) identificou duas correções de baixo risco e alto impacto: `922f617` (rastreamento completo de faixas do recompilador PPC para invalidação, corrige crashes em Mario Party 10 / Wii U Party e código sobreposto) e `2f49c07` (usar `GetIdentityView()` para anexos Vulkan de framebuffer em conformidade com a spec, crucial para drivers estritos como PanVK/Turnip/Mali, + correção de ponteiros não inicializados em `snd_core/ax_voice.cpp` para `AX_DEV_RMT`).
+- **Decisão:** Portar ambos os commits de forma isolada e limpa na branch `run/2026-12-01`, mantendo `FMSUB frB==frD` no interpretador (Splinter Cell Blacklist) e todas as otimizações Mali protegidas por `m_isMali`.
+- **Motivo:** Reduz falhas de validação Vulkan em drivers móveis e melhora compatibilidade geral sem risco de regressão.
+
+
+### [2026-12-01 10:15 WET] Validacao de Shovel Knight e 5 drivers no Xiaomi Mi A3
+- **Decisao:** Corrigir o script de teste do *Shovel Knight* para usar toques curtos de D-pad (`DOWN 180` x3, `RIGHT 180` x9, `DOWN 180` x1, `B 180`) em vez de segurar analogico, salvar `saveData.bin` ja na fase Plains (Stage 1) e reusar com `KEEP_SAVE=1` para testar recarga de save (Secao 5) e comparar os 5 drivers exatamente no mesmo ponto de gameplay.
+- **Resultado:** Save recarregado com sucesso; `Turnip Purple T30` (22,09 FPS, 579 MB RSS) e `Turnip Steven 27.0.0-r2` (22,07 FPS, 596 MB) lideram; `System Qualcomm` faz 21,17 FPS; `Turnip T19` cai para 16,83 FPS (-23,8%); `Turnip EOL 24.3.4` falha no Android 17 (`No physical GPU`).
+- **Decisao tecnica:** `UpscaleFilter=0` (Bilinear), `vkAccurateBarriers=false` e `GX2DrawdoneSync=false` nao alteraram o FPS em *Shovel Knight* (22,06 vs 22,09 FPS), confirmando gargalo de largura de banda/fillrate do Adreno 610 em 1080p nativo sem graphic pack de resolucao.
+
+### [2026-12-01 10:40 WET] Matriz completa de 4 drivers Mali no RG Cube e descarte de `PANVK_MAPPER_NAMES`
+- **Decisao:** Apos observar `Mesa-PanVK-26.3.0-devel` falhar com `vkCreateSwapchainKHR -1000072003` (`mapper load failed, first=mediatek`) no RG Cube (Unisoc T820), testamos `PANVK_MAPPER_NAMES=arm` via `perf/driver_env.txt` antes de alterar o codigo C++ do Fractal.
+- **Resultado:** O driver leu `PANVK_MAPPER_NAMES=arm`, porem ainda falhou por isolamento de namespace do linker Android (`complete metadata unavailable rc=-95; refusing guessed layout`). Como o workaround nao resolve o build `795ca7ff` e o `PanVK-FristOneRR-V.3.7.0` (Mesa 27) ja funciona nativamente sem override, decidimos **nao** adicionar hack desnecessario em `VulkanAPI.cpp` e documentar o comportamento em `relatorios/drivers.md`.
+- **Descarte de resultados invalidos (Secao 5):**
+  - `rgcube_asm2_v03_sys` (15,66 FPS) descartado porque a tecla `PLUS` pausou o jogo (confirmado por screenshots); reteste limpo iniciado usando `asm2_plus` + `B` de seguranca.
+  - Primeiras rodadas de `Injustice` com `PanVK FristOneRR` e `malisx2` (60 FPS) descartadas por terem parado no menu `Single Player -> History` devido a compilacao fria de shaders; repetidas com cache quente, revelando `22,73 FPS` reais no PanVK FristOneRR e **travamento total (`0 FPS`) no `malisx2 0.4.0`** ao carregar o combate 3D.
+
+### [2026-12-01 13:34 WET] Keepalive de tela nos 4 consoles
+- **Contexto:** Usuário solicitou persistência para impedir bloqueio de tela nos 4 consoles (AYN Odin 3, POCO X6 Pro, RG Cube, Mi A3).
+- **Decisão:** Aplicado `stay_on_while_plugged_in=15`, `screen_off_timeout=2147483647` e `svc power stayon true` nos 4 aparelhos, mais cron a cada 20 min verificando `screenState` e acordando qualquer tela desligada via `KEYCODE_WAKEUP`.
+
+### [2026-12-01 14:25 WET] Prioridade Ubisoft: Watch Dogs + AC IV Black Flag validados no AYN Odin 3
+- **Watch Dogs (`0005000010142000`):** Validado em gameplay controlado completo (`52,39 FPS` médios, `1% low 40,96`, `2.158 MB` RSS, `48,2%` GPU, 54 °C) no `Turnip Gen8 V39-patched`. Superexposição e colisões de VS corrigidas (`0dd9c5ba`); artefato localizado de bloom/reflexo verde no piso molhado do estádio documentado honestamente. Qualcomm System e Turnip Gen8 V39 sem patch fecham no boot. WUA removido do Odin 3 após validação.
+- **AC IV: Black Flag (`0005000010138b00`):** Save real da primeira ilha validado em enseada/naufrágio (`59,80 FPS`) e em 4 travessias consecutivas da ponte de madeira (3× Turnip Gen8 + 1× Qualcomm System, `58,87–59,74 FPS`) com **0/4 apagões**.
+
+### [2026-12-01 15:10 WET] Correção do `legacyAuxHash` para Graphic Packs (`17858057`) e NFS Most Wanted U `v0`
+- **Contexto:** Usuário reportou que o `NeedforSpeedMostWantedU_BloomFix` não funcionava na versão base `v0` do jogo (apenas `v32`), e descobrimos que o commit `0dd9c5ba` (Watch Dogs) alterou `auxHash`, quebrando lookups de custom shaders de Graphic Packs existentes.
+- **Decisão:** Adicionar fallback `legacyAuxHash` em `LatteDecompilerShader` / `LatteShader.cpp` (`17858057`) para preservar 100% da compatibilidade com todos os Graphic Packs Cemu sem regredir o fix de Watch Dogs.
+- **Resultado:** Testado na base `v0` no AYN Odin 3 (`166s–195s`, cutscene da cerca + ponte noturna) com cache limpo — árvores noturnas 100% corrigidas (sem estouro branco). WUA temporário da `v0` removido do Odin 3 (`8,3 GB` livres).
+
+### [2026-12-01 16:45 WET] Investigação profunda do Assassin's Creed III (POCO X6 Pro)
+- **Descoberta:** Bissecção completa (`jit_reject` -> `jit_rop` -> `ps_sel` -> busca binária por endereço) isolou o apagão `#060E17` + explosão de ragdoll do AC III à função única `0x04d23adc` (27 instruções / 108 bytes — `hkVector4::normalize4` do Havok).
+- **Probe diferencial (2,75 milhões de chamadas):** Confirmamos que `OP_FPR_ROUND_TO_25BIT` (`ps_muls0`/`ps_muls1`), `frsqrte` em f64 e `ps_madd` zeram 100% dos desvios de saída (`outDiffs=0`), mas ainda assim `0x04d23adc` recompilada diretamente causa blackout, enquanto executá-la via wrapper (`probe_use_rec=1`) NÃO causa blackout — isolando a causa final à fronteira de chamada/transição do recompilador (`probe_use_rec=2` em execução).
+
+
+## 2026-12-01 17:12 WET — Encerramento do bloco de 60 min em AC III e retorno à matriz POCO X6 Pro
+- **Decisão:** Após provar que até o código AArch64 original sem alterações de `0x04d23adc` roda 6/6 sem blackout quando chamado pelo wrapper (`probe6_userec2_origfpu`), mas falha 7/7 em salto direto (inclusive em `Singlecore-Recompiler` puro, `jit_blr_cycle_check=1` e `VSync=1`), encerrar a tentativa no limite de 60 min (Seção 9), reverter todos os probes temporários com `git checkout -- src/`, documentar a descoberta completa em `assassins-creed-3.md` e `bugs-pendentes.md`, e avançar para a matriz de drivers/desempenho do POCO X6 Pro e validação do Bloom Fix de NFS Most Wanted U em `v32`.
+- **Motivo:** Respeitar rigorosamente o limite de 60 min por tentativa em jogos Ubisoft e garantir cobertura completa da matriz de drivers/desempenho dos 4 aparelhos antes do freeze de sexta-feira.
+
+## 2026-12-01 17:40 WET — Remoção de `assert_dbg()` fatal em `snd_core::AXSetVoiceDeviceMix(AX_DEV_RMT)` (`ac179ef1`)
+- **Decisão:** Ao detectar crash imediato (`SIGTRAP` aos ~42s) em *Bayonetta 2* no POCO X6 Pro (em System Mali `r44p1` e em `PanVK JimVulkan`), identificado no tombstone como `snd_core::AXSetVoiceDeviceMix` linha 580 (`assert_dbg()` no ramo `device == AX_DEV_RMT`, cujo código já está implementado e cujo `assert_dbg()` foi removido no Cemu upstream PR #2050 `ac8379b`), remover o `assert_dbg()` imediatamente, recompilar e repetir a matriz de 4 drivers.
+- **Motivo:** Bug real de crash em builds Release (porque `#define assert_dbg() DEBUG_BREAK` dispara `raise(SIGTRAP)` incondicionalmente no Android); correção cirúrgica de 4 linhas alinhada 100% ao Cemu upstream, validada com 0 crashes em todos os 4 drivers do POCO X6 Pro (`+31,9%` FPS no System Mali `r44p1`: `40,8 -> 53,8 FPS`).
+
+
+## 2026-12-01 19:40 WET — Retorno ao Assassin's Creed III com nova hipótese e correção definitiva do alocador de registradores IML (`0d665ab9`)
+- **Decisão:** Com todos os 4 aparelhos já testados e relatórios completos ainda no Dia 1 (~18:45 WET), retornar ao bug pendente do *Assassin's Creed III* (Seção 9) com uma nova hipótese focada na fronteira de transição `MACRO_B_TO_REG` (`0x04d23b44`) -> chamadores.
+- **Descoberta e correção:** Em ~45 minutos de investigação cirúrgica (`wrap_bl` vs `wrap_blr` -> `clobber=1` FPR vs `clobber=2` GPR vs `clobber=8` `1.0` -> `v11..v12` -> verificador estático `UNINIT_FPR` -> dump de `042b6f04`), provamos um bug real no alocador de registradores IML herdado do Cemu (`IMLRA_TrimRangeToUse` em `IMLRegisterAllocatorRanges.cpp:412`), que colapsava `tailSubrange->interval.start` para `RA_INTER_RANGE_END` em segmentos com instrução de sufixo (`CJUMP`/`JUMP`), fazendo `IMLRA_GenerateSegmentMoveInstructions2` descartar o `R_NAME` load de `fd37` (`v12`). A correção de 16 linhas (`0d665ab9`) zerou `UNINIT_FPR` (`6 -> 0`) e eliminou 100% da explosão de ragdoll e do apagão `#060E17` em *AC III* no POCO X6 Pro (`29,3 FPS`, picos de `33 FPS`). Em seguida, copiar temporariamente o `.wua` de AC III para o AYN Odin 3 para cumprir integralmente a validação da Seção 3/5 também no Odin 3.
