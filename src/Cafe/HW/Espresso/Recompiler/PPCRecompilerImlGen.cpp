@@ -487,12 +487,12 @@ bool PPCRecompilerImlGen_MFSPR(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 
 ATTR_MS_ABI uint32 PPCRecompiler_GetTBL()
 {
-	return (uint32)coreinit::OSGetSystemTime();
+	return (uint32)PPCInterpreter_GetMFTB();
 }
 
 ATTR_MS_ABI uint32 PPCRecompiler_GetTBU()
 {
-	return (uint32)(coreinit::OSGetSystemTime() >> 32);
+	return (uint32)(PPCInterpreter_GetMFTB() >> 32);
 }
 
 bool PPCRecompilerImlGen_MFTB(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
@@ -1686,7 +1686,7 @@ bool PPCRecompilerImlGen_STWCX(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	IMLReg regCrGT = _GetRegCR(ppcImlGenContext, 0, Espresso::CR_BIT_INDEX_GT);
 	IMLReg regCrEQ = _GetRegCR(ppcImlGenContext, 0, Espresso::CR_BIT_INDEX_EQ);
 	IMLReg regCrSO = _GetRegCR(ppcImlGenContext, 0, Espresso::CR_BIT_INDEX_SO);
-	IMLReg regXerSO = _GetRegCR(ppcImlGenContext, 0, Espresso::CR_BIT_INDEX_SO);
+	IMLReg regXerSO = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_SO);
 	ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCrLT, 0);
 	ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCrGT, 0);
 	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_ASSIGN, regCrSO, regXerSO);
