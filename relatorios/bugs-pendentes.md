@@ -1,6 +1,6 @@
 # Bugs Pendentes e Limitações Conhecidas — Fractal v0.3-dev
 
-**Última atualização:** 2026-12-01 19:43 WET (branch `run/2026-12-01`, HEAD `0d665ab9`)
+**Última atualização:** 2026-12-01 21:29 WET (branch `run/2026-12-01`, HEAD `0d665ab9`)
 
 ---
 
@@ -27,7 +27,11 @@
 - **Aparelho / Driver:** Xiaomi Mi A3 (Adreno 610), `Turnip Purple T30`.
 - **Sintoma:** em gameplay na masmorra (`12,14 FPS`), um quadrante do piso fica parcialmente preto.
 
-### 2.3. Drivers Incompatíveis / Instáveis Documentados
+### 2.3. *Splinter Cell: Blacklist* (`000500001010e300`) — Crash Intermitente de Heap no Guest + Geometria de Missão (Problema Conhecido do Cemu)
+- **Aparelho / Driver:** POCO X6 Pro (`0d665ab9`, System Mali `r44p1`), cena `scb_fl`.
+- **Sintoma:** roda a `30 FPS` durante a abertura/telejornal até `126s`, quando `OSSched[core=1]` falha com `SIGSEGV` (`fault addr 0x6e633d2769`) ao ler o ponteiro de freelist em `0x34f5dffc` sobrescrito por ASCII `"c='i"` (corrupção intermitente de memória do guest já observada historicamente em `fec3837f` / Cemu upstream, somada ao bug conhecido de cidade invisível em missões).
+
+### 2.4. Drivers Incompatíveis / Instáveis Documentados
 - **`malisx2 0.4.0` (`v1.r44p1-malisx2`) no RG Cube:** menus a 60 FPS, mas **trava (`0,00 FPS` / `0 draws`)** ao carregar combate 3D (*Injustice: Gods Among Us*).
 - **`Mesa-PanVK-26.3.0-devel-795ca7ff` no RG Cube (Unisoc T820):** falha antes do boot (`vkCreateSwapchainKHR failed: -1000072003`; isolamento de namespace Android `rc=-95` no `u_gralloc`, mesmo com `PANVK_MAPPER_NAMES=arm`). Usar `PanVK-FristOneRR-V.3.7.0`.
 - **`Turnip Purple EOL 24.3.4` no Xiaomi Mi A3 (Android 17):** incompatível (`No physical GPU could be found`).

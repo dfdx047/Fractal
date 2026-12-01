@@ -1,6 +1,6 @@
 # AYN Odin 3
 
-**Última atualização:** 2026-12-01 20:42 WET
+**Última atualização:** 2026-12-01 21:29 WET
 
 ## Especificações (coletadas em 01/12/2026)
 - **ADB:** `192.168.1.203:5555`
@@ -27,6 +27,7 @@ Cena controlada (`botw_odin3_play`, `KEEP_SAVE=1`, Hyrule aberta com **FPS++ 60F
 |---|---|---|---:|---:|---:|---:|---:|---|
 | `v0.3-dev` (`54d79339`) | `Turnip Gen8 V39-patched` | `1280×720` + FPS++ | **59,95** | **49,93** | **67,80** | **79,6%** | 2.360 MB | **60 FPS cravados** com 20% de folga de GPU |
 | `v0.3-dev` (`54d79339`) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | **58,15** | **47,93** | **64,92** | **88,7%** | 2.327 MB | **`+6,6%` sobre `v0.2-beta`**; ponto ideal (Full HD custa apenas `-1,8 FPS`) |
+| `v0.3-dev` (`0d665ab9`, revalidação) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ (`Shadows High 200%`) | **60,1** *(150–200s)* | **46,8** | — | **84%** | — | **0 quadros >50 ms** (`16,6 ms` médio, Shrine of Resurrection, zero regressão pós-`0d665ab9`; `screenshots/aaa_sweep/odin3_botw_1080p_60fps_0d665ab9.png`) |
 | `v0.3-dev` (`17858057`) | `Turnip Gen8 V39-patched` | `2560×1440 (2K)` + FPS++ | **38,33** | **33,66** | **45,96** | **94,8%** | 2.389 MB | Limitado pela GPU em 2K nativo (`+2,3×` pixels vs 1080p) |
 | `v0.2-beta` (`4fef8fde`) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | 54,56 | 46,95 | 63,94 | 92,1% | 2.244 MB | Linha de base |
 | `v0.3-dev` (`54d79339`) | Qualcomm System Gen8 | `1920×1080` + FPS++ | 49,64 | 45,92 | 56,95 | 99,7% | 2.605 MB | `-14,6%` mais lento, `+278 MB` RAM, GPU saturada (61 °C) |

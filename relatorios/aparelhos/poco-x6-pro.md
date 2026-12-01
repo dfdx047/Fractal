@@ -66,6 +66,18 @@ Todas as medições abaixo usam cenas idênticas, mesmos Graphic Packs e driver 
 - **Xenoblade Chronicles X (`00050000101c4d00`):**
   - Sequência de abertura in-engine (`xcx`, `255–325s`, System Mali `r44p1`): **`30,1 FPS`** (`1% low 29,2`, `0` quadros >50 ms, `25%` GPU, zero crashes). *(Nota: medição da cena de abertura in-engine, não exploração livre.)*
 
+### 3.1. Varredura Multi-Engine AAA de Regressão na `0d665ab9` (System Mali `r44p1`)
+
+| Jogo | Engine | Cena / Janela | FPS médio | 1% low | >50 ms | GPU | Status / Evidência |
+|---|---|---|---:|---:|---:|---:|---|
+| **Batman: Arkham City Armored Edition** | Unreal Engine 3 | `batman_ac_fl` (`150–290s`, combate Catwoman) | **56,5** | **27,7** | 12 | 41% *(81–93% em combate)* | **OK** — 60/46 FPS em combate com 6 inimigos, visual limpo (`screenshots/aaa_sweep/pocox6_batman_ac_60fps.png`) |
+| **Call of Duty: Black Ops II** | Treyarch / IW | `bo2_fl` (`200–290s`, missão Angola) | **46,3** | **25,1** | 13 | 68% *(93–96% campo)* | **OK** — gameplay real 3D limpa, poeira/mira íntegras (`screenshots/aaa_sweep/pocox6_bo2_angola.png`) |
+| **ZombiU** | Ubisoft LyN | `zombiu_fl` (`200–290s`, Safe House 3D) | **30,1** | **28,5** | **0** | 11% *(54% in-game)* | **OK** — 30 FPS cravados, zero stutter (`screenshots/aaa_sweep/pocox6_zombiu_30fps.png`) |
+| **Resident Evil Revelations** | Capcom MT Framework | `rer_jogo` (`170–290s`, Jill no navio) | **29,9** | **25,5** | 7 | 26% *(63% in-game)* | **OK** — 30 FPS cravados, água/chuva/personagem limpos (`screenshots/aaa_sweep/pocox6_rer_30fps.png`) |
+| **Deus Ex: Human Revolution DC** | Crystal Engine | `dxhr_fl` (`150–290s`, laboratório Sarif) | **29,9** | **25,5** | 7 | 76–79% | **OK** — 30 FPS cravados, iluminação volumétrica intacta (`screenshots/aaa_sweep/pocox6_dxhr_30fps.png`) |
+| **Darksiders Warmastered Edition** | Vigil Engine | `dsw_fl` (`380–470s`, combate War na cidade) | **28,7** | **17,6** | 22 | 22% *(45–57% combate)* | **OK** — 30 FPS estáveis em combate 3D real (`screenshots/aaa_sweep/pocox6_dsw_30fps.png`) |
+| **Splinter Cell Blacklist** | Ubisoft LEAD | `scb_fl` (`0–126s`) | 29,4 | 20,2 | 15 | 24% | **Crash `SIGSEGV` aos `126s`** — corrupção intermitente de heap do guest (`0x633d2769` `"c='i"` na freelist em `0x34f5dffc`); documentado em [bugs-pendentes.md](../bugs-pendentes.md) |
+
 ---
 
 ## 4. Configuração Recomendada para o POCO X6 Pro
