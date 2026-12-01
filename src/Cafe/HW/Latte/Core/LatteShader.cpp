@@ -586,8 +586,6 @@ void LatteSHRC_UpdatePSBaseHash(uint8* pixelShaderPtr, uint32 pixelShaderSize, b
 
 uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
 {
-	// todo - include texture types in aux hash similar to how it is already done in pixel shader
-	//        or maybe there is a way to figure out the proper texture types?
 	uint64 auxHash = 0;
 	if(vertexShader->hasStreamoutBufferWrite)
 	{
@@ -601,11 +599,24 @@ uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* cont
 			auxHash += (uint64)bufferStride;
 		}
 	}
+	// SQ_VTX_SEMANTIC_0..31 maps fetch shader attribute semantics to VS input GPRs (R1..R32).
+	// Games that reuse the same VS+FS pair with different semantic tables (e.g. Watch Dogs: 33 VS collisions)
+	// would otherwise overwrite/load wrong GPRs from cache or runtime lookup.
+	uint64 semHash = 0;
+	for (uint32 f = 0; f < 32; f++)
+	{
+		uint32 sem = contextRegisters[mmSQ_VTX_SEMANTIC_0 + f] & 0xFF;
+		semHash = std::rotl<uint64>(semHash, 5) ^ (uint64)(sem + 1);
+	}
+	auxHash ^= semHash;
 	// textures can affect the shader. Either by their type (2D, 3D, cubemap) or by their format (float vs integer)
 	uint64 auxHashTex = 0;
 	for (uint8 i = 0; i < vertexShader->textureUnitListCount; i++)
 	{
 		uint8 t = vertexShader->textureUnitList[i];
+		uint32 word0 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 0];
+		auxHashTex = std::rotl<uint64>(auxHashTex, 3);
+		auxHashTex += (uint64)(word0 & 7);
 		uint32 word4 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 4];
 		if ((word4 & 0x300) == 0x100)
 		{
@@ -639,14 +650,23 @@ uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* conte
 		auxHash = (auxHash >> 3) | (auxHash << 61);
 		auxHash += 1;
 	}
-	// texture types (2D, 3D, cubemap etc.) affect the shader too
+	// front-face and point-sprite settings affect generated PS GLSL (gl_FrontFacing / gl_PointCoord)
+	auxHash = std::rotl<uint64>(auxHash, 5) ^ (uint64)(contextRegisters[mmSPI_PS_IN_CONTROL_1] & (0x1FF << 8));
+	auxHash = std::rotl<uint64>(auxHash, 3) ^ (uint64)(contextRegisters[mmSPI_INTERP_CONTROL_0] & (1 << 1));
+	// texture types (2D, 3D, cubemap etc.) and integer format affect the shader too
 	for (uint8 i = 0; i < pixelShader->textureUnitListCount; i++)
 	{
 		uint8 t = pixelShader->textureUnitList[i];
 		uint32 word0 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS + t * 7 + 0];
+		uint32 word4 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS + t * 7 + 4];
 		uint32 dim = (word0 & 7);
 		auxHash = (auxHash << 3) | (auxHash >> 61);
 		auxHash += (uint64)dim;
+		if ((word4 & 0x300) == 0x100)
+		{
+			auxHash = std::rotl<uint64>(auxHash, 7);
+			auxHash += 0x333;
+		}
 	}
 
 
