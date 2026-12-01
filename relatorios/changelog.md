@@ -2,7 +2,7 @@
 
 **Base de comparação:** `v0.2-beta` (`4fef8fde`, `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`)  
 **HEAD atual da branch `run/2026-12-01`:** `0d665ab9` (15 commits além de `origin/main` `37c0fd8d`)  
-**Última atualização:** 2026-12-01 19:45 WET (documento vivo — atualizado ao longo da run)
+**Última atualização:** 2026-12-01 22:12 WET (documento vivo — atualizado ao longo da run)
 
 ---
 
@@ -25,8 +25,10 @@
   - **AYN Odin 3 (Adreno 830, `Turnip Gen8 V39-patched`) — zero regressão em não-Mali:**
     - *Breath of the Wild* (`1080p` + `FPS++`): `54,56 -> 58,15 FPS` (**+6,6%**), com `720p` cravado em `59,95 FPS`.
   - **POCO X6 Pro (Dimensity 8300-Ultra / Mali-G615 MC6, System `r44p1`):**
+    - *The Legend of Zelda: Breath of the Wild* (`960x540`, Shadows Low, FPS++): `14,6 -> 27,0 FPS` (**+84,9%** avg / **+52,7%** 1% low `11,2 -> 17,1` / **-90,9%** quadros >50 ms `789 -> 72`).
     - *Bayonetta 2* (prólogo `720p`): `40,8 -> 53,8 FPS` (**+31,9%** avg / **+51,2%** 1% low `16,4 -> 24,8` / **-87,8%** quadros >50 ms `90 -> 11`).
     - *Need for Speed Most Wanted U v32* (`1600x900` + BloomFix): `25,9 -> 28,9 FPS` (**+11,6%** avg / **+25,2%** 1% low / **-74,6%** quadros >50 ms `236 -> 60` / GPU `74% -> 57%`).
+    - **Varredura de regressão multi-engine (`0d665ab9`):** *Batman: Arkham City* (`56,5 FPS`), *CoD: Black Ops II* (`46,3 FPS`), *FIFA 13* (`60 FPS` em campo, gramado verde), *ZombiU* (`30,1 FPS`, `0` >50 ms), *Twilight Princess HD* (`30,0 FPS`), *RE Revelations* (`29,9 FPS`), *Deus Ex HR DC* (`29,9 FPS`), *LEGO Batman 3* (`29,6 FPS`), *Darksiders Warmastered* (`28,7 FPS` / `30 FPS` combate).
   - **Anbernic RG Cube (Mali-G57 MC4, System `r40p0`):**
     - *Darksiders II* (vale inicial): `10,36 -> 12,89 FPS` (**+24,4%**).
     - *Darksiders II* (save recarregado no desfiladeiro): `11,56 -> 12,52 FPS` (**+8,3%** avg / **+10,0%** 1% low).

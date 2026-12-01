@@ -67,7 +67,7 @@ A correção de queries de oclusão na CPU resolveu o descarte prematuro de geom
 
 Nos testes de travessia da ponte no Odin 3, o jogo rodou entre 59,5 e 59,8 FPS.
 
-E o mais importante: zero apagões em quatro passagens seguidas, tanto no driver Turnip Gen8 quanto no driver nativo da Qualcomm.
+E o mais importante: zero apagões em cinco passagens seguidas, tanto no driver Turnip Gen8 quanto no driver nativo da Qualcomm.
 
 Em Watch Dogs, também no Odin 3 com Turnip Gen8, corrigimos três causas raiz ligadas a colisões de vertex shader, race condition no geometry shader de retângulos e estouro de memória em streamout.
 
@@ -106,6 +106,8 @@ Em Bayonetta 2, além de corrigir o crash de áudio, o desempenho em 720p subiu 
 Em Need for Speed Most Wanted U versão v32, rodando em 1600 por 900 com o Bloom Fix ativo, saiu de 25,9 para 28,9 FPS, quase cravado nos 30 FPS nativos do jogo, com uso de GPU caindo de 74 para 57 por cento.
 
 E Super Mario 3D World cravou 59,5 FPS em 720p usando apenas 55 por cento da GPU.
+
+Na bateria estendida de estabilidade no mesmo aparelho, Batman Arkham City rodou a 56,5 FPS, Call of Duty Black Ops II a 46,3 FPS, FIFA 13 a 60 FPS em campo com gramado verde limpo, e Twilight Princess HD, ZombiU, Resident Evil Revelations, Deus Ex Human Revolution e LEGO Batman 3 cravaram 30 FPS sem nenhum crash.
 
 Também testamos três variantes do driver PanVK no POCO X6 Pro: faux123, JimVulkan e PanVK Reborn.
 
