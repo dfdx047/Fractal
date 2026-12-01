@@ -52,7 +52,13 @@ namespace GX2
 		}
 		else
 		{
-			memset(queryInfo, 0, 0x10); // size maybe GPU7_GC_NUM_RB*2*4 ?
+			memset(queryInfo, 0, 0x20); // 2 RBs * 2 uint64 (start/end)
+			// Games that read the raw GX2Query buffer directly without calling GX2QueryGetOcclusionResult
+			// (e.g. AnvilNext in Assassin's Creed III/IV checks q[0..7]==q[8..15] && q[16..23]==q[24..31])
+			// treat 0==0 as "0 samples passed (occluded)" if the CPU reads before the GPU finishes, hiding
+			// terrain and meshes. Mark pending queries conservatively non-zero until LatteQuery_finishGX2Query
+			// writes the real sampleSum and clears 'OCPU'. Games using GX2QueryGetOcclusionResult check 'OCPU' first.
+			*(uint64*)(queryInfo->reg + 2) = 1;
 			queryInfo->reg[LATTE_GC_NUM_RB * 4 + 0] = 0;
 			queryInfo->reg[LATTE_GC_NUM_RB * 4 + 1] = _swapEndianU32('OCPU');
 		}
