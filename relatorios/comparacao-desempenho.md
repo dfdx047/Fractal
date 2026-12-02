@@ -1,6 +1,6 @@
 # Comparacao de Desempenho — Fractal v0.2-beta vs v0.3-dev
 
-**Ultima atualizacao:** 2026-12-02 02:05 WET (run autonomo, branch `run/2026-12-01`, HEAD `7edd9b16`)  
+**Ultima atualizacao:** 2026-12-02 03:45 WET (run autonomo, branch `run/2026-12-01`, HEAD `65355f1f`)  
 **Regra metodologica (Secao 5):** todos os numeros abaixo foram medidos em **gameplay real controlada** com inspeccao obrigatoria de screenshots confirmando cena identica, movimentacao/combate ativo e ausencia de telas de loading/pausa.
 
 ---
@@ -75,11 +75,12 @@
 
 ## 4. AYN Odin 3 (Snapdragon 8 Elite / Adreno 830 / 16 GB RAM)
 
-### 4.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`17858057`) — Zero Regressao em Nao-Mali + Ganho Real
+### 4.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`17858057` Dia 1 -> `65355f1f` Dia 2) — Zero Regressao em Nao-Mali + Ganho Real + Economia de Energia
 
-| Jogo | Cena / Config / Driver | `v0.2-beta` FPS | `v0.3-dev` FPS | Variacao | `1% low` | GPU / RSS |
-|---|---|---:|---:|---:|---:|---|
-| **Breath of the Wild** | `botw_odin3_play` (`1080p`, `FPS++` 60, `Turnip Gen8 V39-patched`, `110–200s`) | 54,56 | **58,15** | **+6,6%** | **47,93** | 88,7% / 2.327 MB |
+| Jogo | Cena / Config / Driver | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`a0530309`/`65355f1f`) | Variacao vs `v0.2` | `1% low` / Pior Quadro | Consumo / Carcaca |
+|---|---|---:|---:|---:|---:|---|---|
+| **Breath of the Wild** | `1080p`, `FPS++` 60, `Turnip Gen8 V39-patched` (`sb=0`) | 54,56 | 58,15 | **60,0** | **+10,0%** | **48,5–49,2** / **26–33 ms** | 13,98 W / 51,2 °C (pico 53 °C) |
+| **Breath of the Wild** | `1080p`, `FPS++` 60, `Turnip Gen8` + **`Save battery` (`2fca1f61`+`a0530309`)** | — | — | **60,0** | **-15,7% a -21,0% W** | **54,1–54,2 (+12,9%)** / **31 ms** | **11,05–11,78 W** / **48,8–49,1 °C (pico 50 °C)** |
 
 ### 4.2. Escala de Resolucao, Drivers e Jogos Ubisoft no AYN Odin 3 (`v0.3-dev`)
 
