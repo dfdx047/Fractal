@@ -1824,6 +1824,17 @@ void VulkanRenderer::draw_beginSequence()
 
 	if (rasterizerEnable == false && streamoutEnable == false)
 		m_state.drawSequenceSkip = true;
+
+	// If the periodic drawcall threshold was deferred to avoid splitting an active render pass,
+	// submit now before the new draw sequence binds buffers — when no pass is open or the FBO is changing anyway.
+	if (!m_state.drawSequenceSkip && m_recordedDrawcalls >= m_submitThreshold &&
+		(!m_state.activeRenderpassFBO || m_state.activeRenderpassFBO != m_state.activeFBO))
+	{
+		m_inDrawSequence = false;
+		SubmitCommandBuffer();
+		m_inDrawSequence = true;
+		m_bufferCacheDirectBlocked = false;
+	}
 }
 
 // diagnostics: perf/tuning.txt skip_ps1..skip_ps4=<pixel shader base hash, decimal> drop the draws of those shaders,
@@ -2557,9 +2568,17 @@ void VulkanRenderer::draw_endSequence()
 		LatteRenderTarget_trackUpdates();
 	bool hasReadback = LatteTextureReadback_Update();
 	m_recordedDrawcalls++;
-	if (m_recordedDrawcalls >= m_submitThreshold || hasReadback)
+	static const bool s_deferSubmitInPass = PerfLog::Tunable("defer_submit_in_pass", 1) != 0;
+	if (hasReadback)
 	{
 		SubmitCommandBuffer();
+	}
+	else if (m_recordedDrawcalls >= m_submitThreshold)
+	{
+		// Avoid splitting an active tile render pass mid-FBO just for the periodic 300-draw threshold
+		// (urgent submits from queries/readbacks set m_submitOnIdle and still submit immediately).
+		if (!s_deferSubmitInPass || m_submitOnIdle || !m_state.activeRenderpassFBO || m_recordedDrawcalls >= m_submitThreshold * 3)
+			SubmitCommandBuffer();
 	}
 }
 
