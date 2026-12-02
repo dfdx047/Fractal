@@ -49,7 +49,8 @@ data class DriverSource(
 private fun turnipFor(name: String, gpu: Gpu): Boolean {
     val n = name.lowercase()
     if (!n.endsWith(".zip") || "turnip" !in n) return false
-    val allowOneUi = Build.MANUFACTURER.equals("samsung", ignoreCase = true) || gpu.adrenoGeneration == 7
+    val allowOneUi = Build.MANUFACTURER.equals("samsung", ignoreCase = true) ||
+        gpu.adrenoGeneration == 7 || gpu.adrenoGeneration == null
     if ("oneui" in n && !allowOneUi) return false
     val gen8Build = "a8xx" in n || "gen8" in n
     val generation = gpu.adrenoGeneration ?: return !gen8Build
