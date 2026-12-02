@@ -227,7 +227,7 @@ struct AArch64GenContext_t : CodeGenerator
 	void jump(IMLSegment* imlSegment);
 	void conditionalJumpCycleCheck(IMLSegment* imlSegment);
 
-	// operands of the last cmp and the code size right after its cset (see compare())
+	// operands of the last cmp/fcmp and the code size right after its cset (see compare()/fpr_compare())
 	struct
 	{
 		size_t end = SIZE_MAX;
@@ -235,6 +235,11 @@ struct AArch64GenContext_t : CodeGenerator
 		sint32 imm;
 		bool isImm;
 	} m_lastCmp;
+	struct
+	{
+		size_t end = SIZE_MAX;
+		uint32 a, b;
+	} m_lastFprCmp;
 
 	// bool registers produced by cset from the current NZCV (one PPC compare sets up to 3 of them
 	// from the same cmp). Cleared when an instruction that may change the flags is emitted
@@ -418,6 +423,7 @@ struct AArch64GenContext_t : CodeGenerator
 	{
 		segmentStarts[imlSegment] = getSize();
 		m_lastCmp.end = SIZE_MAX; // a segment can be entered by a jump: flags are unknown there
+		m_lastFprCmp.end = SIZE_MAX;
 		m_flagsBoolCount = 0;
 	}
 
@@ -837,7 +843,8 @@ bool AArch64GenContext_t::r_r(IMLInstruction* imlInstruction)
 
 	if (imlInstruction->operation == IMLOperation::OP_ASSIGN)
 	{
-		mov(regR, regA);
+		if (regR.getIdx() != regA.getIdx())
+			mov(regR, regA);
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_ENDIAN_SWAP)
 	{
@@ -898,6 +905,7 @@ bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
 	WReg regA = gpReg<WReg>(imlInstruction->op_r_r_s32.regA);
 	sint32 immS32 = imlInstruction->op_r_r_s32.immS32;
 
+	static const bool s_jitBitImm = PerfLog::Tunable("jit_bit_imm", 1) != 0;
 	if (imlInstruction->operation == IMLOperation::OP_ADD)
 	{
 		addImm32(regR, regA, immS32, TEMP_GPR1.WReg);
@@ -908,23 +916,82 @@ bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_AND)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		and_(regR, regA, TEMP_GPR1.WReg);
+		if (s_jitBitImm)
+		{
+			if (immS32 == 0)
+				mov(regR, wzr);
+			else if (immS32 == -1)
+			{
+				if (regR.getIdx() != regA.getIdx())
+					mov(regR, regA);
+			}
+			else
+				and_imm(regR, regA, (uint32)immS32, TEMP_GPR1.WReg);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			and_(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_OR)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		orr(regR, regA, TEMP_GPR1.WReg);
+		if (s_jitBitImm)
+		{
+			if (immS32 == 0)
+			{
+				if (regR.getIdx() != regA.getIdx())
+					mov(regR, regA);
+			}
+			else if (immS32 == -1)
+				mov(regR, -1);
+			else
+				orr_imm(regR, regA, (uint32)immS32, TEMP_GPR1.WReg);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			orr(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_XOR)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		eor(regR, regA, TEMP_GPR1.WReg);
+		if (s_jitBitImm)
+		{
+			if (immS32 == 0)
+			{
+				if (regR.getIdx() != regA.getIdx())
+					mov(regR, regA);
+			}
+			else if (immS32 == -1)
+				mvn(regR, regA);
+			else
+				eor_imm(regR, regA, (uint32)immS32, TEMP_GPR1.WReg);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			eor(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_MULTIPLY_SIGNED)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		mul(regR, regA, TEMP_GPR1.WReg);
+		if (s_jitBitImm && immS32 == 0)
+			mov(regR, wzr);
+		else if (s_jitBitImm && immS32 == 1)
+		{
+			if (regR.getIdx() != regA.getIdx())
+				mov(regR, regA);
+		}
+		else if (s_jitBitImm && immS32 == -1)
+			neg(regR, regA);
+		else if (s_jitBitImm && immS32 > 1 && (((uint32)immS32 & ((uint32)immS32 - 1)) == 0))
+			lsl(regR, regA, std::countr_zero((uint32)immS32));
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			mul(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT)
 	{
@@ -1148,6 +1215,7 @@ void AArch64GenContext_t::compare(IMLInstruction* imlInstruction)
 		m_lastCmp = {getSize(), regA.getIdx(), regB.getIdx(), 0, false};
 	else
 		m_lastCmp.end = SIZE_MAX;
+	m_lastFprCmp.end = SIZE_MAX;
 }
 
 void AArch64GenContext_t::compare_s32(IMLInstruction* imlInstruction)
@@ -1165,6 +1233,7 @@ void AArch64GenContext_t::compare_s32(IMLInstruction* imlInstruction)
 		m_lastCmp = {getSize(), regA.getIdx(), 0, imm, true};
 	else
 		m_lastCmp.end = SIZE_MAX;
+	m_lastFprCmp.end = SIZE_MAX;
 }
 
 void AArch64GenContext_t::cjump(IMLInstruction* imlInstruction, IMLSegment* imlSegment)
@@ -1377,11 +1446,15 @@ bool AArch64GenContext_t::load(IMLInstruction* imlInstruction, bool indexed)
 		if (switchEndian)
 		{
 			ldrh(dataReg, adr);
-			rev(dataReg, dataReg);
 			if (signExtend)
+			{
+				rev(dataReg, dataReg);
 				asr(dataReg, dataReg, 16);
+			}
 			else
-				lsr(dataReg, dataReg, 16);
+			{
+				rev16(dataReg, dataReg);
+			}
 		}
 		else
 		{
@@ -1434,8 +1507,7 @@ bool AArch64GenContext_t::store(IMLInstruction* imlInstruction, bool indexed)
 	{
 		if (swapEndian)
 		{
-			rev(TEMP_GPR2.WReg, dataReg);
-			lsr(TEMP_GPR2.WReg, TEMP_GPR2.WReg, 16);
+			rev16(TEMP_GPR2.WReg, dataReg);
 			strh(TEMP_GPR2.WReg, adr);
 		}
 		else
@@ -1659,7 +1731,8 @@ void AArch64GenContext_t::fpr_r_r(IMLInstruction* imlInstruction)
 
 	if (imlInstruction->operation == IMLOperation::OP_FPR_ASSIGN)
 	{
-		fmov(regR, regA);
+		if (regR.getIdx() != regA.getIdx())
+			fmov(regR, regA);
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_FPR_MULTIPLY)
 	{
@@ -1813,12 +1886,26 @@ Cond ImlFPCondToArm64Cond(IMLCondition cond)
 
 void AArch64GenContext_t::fpr_compare(IMLInstruction* imlInstruction)
 {
+	static const bool s_fprCmpReuse = PerfLog::Tunable("jit_fpr_cmp_reuse", 1) != 0;
 	WReg regR = gpReg<WReg>(imlInstruction->op_fpr_compare.regR);
 	DReg regA = fpReg<DReg>(imlInstruction->op_fpr_compare.regA);
 	DReg regB = fpReg<DReg>(imlInstruction->op_fpr_compare.regB);
 	auto cond = ImlFPCondToArm64Cond(imlInstruction->op_fpr_compare.cond);
-	fcmp(regA, regB);
+	bool flagsReused = s_fprCmpReuse && m_lastFprCmp.end == getSize() && m_lastFprCmp.a == regA.getIdx() && m_lastFprCmp.b == regB.getIdx();
+	if (!flagsReused)
+		fcmp(regA, regB);
 	cset(regR, cond);
+	if (s_fprCmpReuse)
+	{
+		flagsBoolSet(regR.getIdx(), cond, flagsReused);
+		m_lastFprCmp = {getSize(), regA.getIdx(), regB.getIdx()};
+	}
+	else
+	{
+		m_flagsBoolCount = 0;
+		m_lastFprCmp.end = SIZE_MAX;
+	}
+	m_lastCmp.end = SIZE_MAX;
 }
 
 void AArch64GenContext_t::call_imm(IMLInstruction* imlInstruction)
@@ -1884,8 +1971,12 @@ static bool PPCRecompiler_generateAArch64CodeWithJumpSlots(struct PPCRecFunction
 		for (size_t i = 0; i < segIt->imlList.size(); i++)
 		{
 			IMLInstruction* imlInstruction = segIt->imlList.data() + i;
-			if (imlInstruction->type != IMLType::COMPARE && imlInstruction->type != IMLType::COMPARE_S32 && imlInstruction->type != IMLType::CONDITIONAL_JUMP)
+			if (imlInstruction->type != IMLType::COMPARE && imlInstruction->type != IMLType::COMPARE_S32 && imlInstruction->type != IMLType::FPR_COMPARE && imlInstruction->type != IMLType::CONDITIONAL_JUMP)
+			{
+				aarch64GenContext.m_lastCmp.end = SIZE_MAX;
+				aarch64GenContext.m_lastFprCmp.end = SIZE_MAX;
 				aarch64GenContext.flagsBoolTrackBefore(imlInstruction);
+			}
 			if (imlInstruction->type == IMLType::R_NAME)
 			{
 				aarch64GenContext.r_name(imlInstruction);
