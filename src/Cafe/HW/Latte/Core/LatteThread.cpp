@@ -21,6 +21,7 @@
 
 #include <imgui.h>
 #include "config/ActiveSettings.h"
+#include "config/CemuConfig.h"
 
 #include "Cafe/CafeSystem.h"
 
@@ -127,6 +128,10 @@ int Latte_ThreadEntry()
 	// off the little cluster by default like the PPC core threads (big_cores=0 turns it off)
 	{
 		uint64 mask = (uint64)PerfLog::Tunable("cpu_mask_latte", 0);
+		const sint64 sbOverride = PerfLog::Tunable("save_battery", -1);
+		const bool saveBattery = sbOverride < 0 ? GetConfig().save_battery.GetValue() : sbOverride != 0;
+		if (mask == 0 && saveBattery && PerfLog::Tunable("save_battery_no_prime", 1) != 0)
+			mask = GetSaveBatteryCoreMask();
 		if (mask == 0 && PerfLog::Tunable("big_cores", 1) != 0)
 			mask = GetBigCoreMask();
 		if (mask && PinCurrentThreadToCpuMask(mask))

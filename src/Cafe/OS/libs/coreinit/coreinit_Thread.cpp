@@ -1580,6 +1580,10 @@ namespace coreinit
 		// on cpu 4-7; no change on the POCO X6 Pro, and nothing is pinned on CPUs without a little cluster (Odin 3)
 		{
 			uint64 mask = (uint64)PerfLog::Tunable(fmt::format("cpu_mask_ppc{}", __OSAssignedCoreIndex()), PerfLog::Tunable("cpu_mask_ppc", 0));
+			const sint64 sbOverride = PerfLog::Tunable("save_battery", -1);
+			const bool saveBattery = sbOverride < 0 ? GetConfig().save_battery.GetValue() : sbOverride != 0;
+			if (mask == 0 && saveBattery && PerfLog::Tunable("save_battery_no_prime", 1) != 0)
+				mask = GetSaveBatteryCoreMask();
 			if (mask == 0 && PerfLog::Tunable("big_cores", 1) != 0)
 				mask = GetBigCoreMask();
 			if (mask && PinCurrentThreadToCpuMask(mask))

@@ -304,6 +304,50 @@ uint64 GetBigCoreMask()
 	return s_mask;
 }
 
+uint64 GetSaveBatteryCoreMask()
+{
+	static const uint64 s_mask = []() -> uint64 {
+		std::vector<uint64> capacity;
+		bool fromFreq = false;
+		for (int cpu = 0; cpu < 64; cpu++)
+		{
+			uint64 value = 0;
+			std::ifstream c(fmt::format("/sys/devices/system/cpu/cpu{}/cpu_capacity", cpu));
+			if (!fromFreq && c && (c >> value))
+			{
+				capacity.emplace_back(value);
+				continue;
+			}
+			std::ifstream f(fmt::format("/sys/devices/system/cpu/cpu{}/cpufreq/cpuinfo_max_freq", cpu));
+			if (!f || !(f >> value))
+				break;
+			if (!fromFreq && !capacity.empty())
+				return 0;
+			fromFreq = true;
+			capacity.emplace_back(value);
+		}
+		if (capacity.size() < 5)
+			return 0;
+		const uint64 smallest = *std::min_element(capacity.begin(), capacity.end());
+		const uint64 largest = *std::max_element(capacity.begin(), capacity.end());
+		// Only apply to all-big SoCs (no little cluster: smallest >= 75% of largest) that have a faster prime cluster.
+		if (smallest == largest || smallest * 4 < largest * 3)
+			return 0;
+		uint64 mask = 0;
+		int count = 0;
+		for (size_t cpu = 0; cpu < capacity.size(); cpu++)
+		{
+			if (capacity[cpu] < largest)
+			{
+				mask |= 1ull << cpu;
+				count++;
+			}
+		}
+		return count >= 4 ? mask : 0;
+	}();
+	return s_mask;
+}
+
 bool PinCurrentThreadToCpuMask(uint64 mask)
 {
 	if (mask == 0)

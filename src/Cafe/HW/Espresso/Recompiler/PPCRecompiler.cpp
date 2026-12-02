@@ -5,6 +5,7 @@
 #include "util/containers/RangeStore.h"
 #include "Cafe/OS/libs/coreinit/coreinit_CodeGen.h"
 #include "config/ActiveSettings.h"
+#include "config/CemuConfig.h"
 #include "config/LaunchSettings.h"
 #include "Common/ExceptionHandler/ExceptionHandler.h"
 #include "util/helpers/fspinlock.h"
@@ -546,8 +547,15 @@ void PPCRecompiler_recompileAtAddress(uint32 address)
 void PPCRecompiler_thread()
 {
 	SetThreadName("PPCRecompiler");
-	if (const uint64 mask = (uint64)PerfLog::Tunable("cpu_mask_jit", 0); mask && PinCurrentThreadToCpuMask(mask))
-		cemuLog_log(LogType::Force, "PPCRecompiler: pinned to CPU mask {:#x}", mask);
+	{
+		uint64 mask = (uint64)PerfLog::Tunable("cpu_mask_jit", 0);
+		const sint64 sbOverride = PerfLog::Tunable("save_battery", -1);
+		const bool saveBattery = sbOverride < 0 ? GetConfig().save_battery.GetValue() : sbOverride != 0;
+		if (mask == 0 && saveBattery && PerfLog::Tunable("save_battery_no_prime", 1) != 0)
+			mask = GetSaveBatteryCoreMask();
+		if (mask && PinCurrentThreadToCpuMask(mask))
+			cemuLog_log(LogType::Force, "PPCRecompiler: pinned to CPU mask {:#x}", mask);
+	}
 #if PPCREC_FORCE_SYNCHRONOUS_COMPILATION
 	return;
 #endif
