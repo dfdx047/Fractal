@@ -932,7 +932,7 @@ public:
 	~BufferCacheNode()
 	{
 		if (m_hasCacheAlloc)
-			g_deallocateQueue.emplace_back(m_cacheOffset); // release after current drawcall
+			g_deallocateQueue.emplace_back(m_cacheOffset, m_rangeEnd - m_rangeBegin); // release after current drawcall
 		// remove from array
 		auto temp = s_allCacheNodes.back();
 		s_allCacheNodes.pop_back();
@@ -1002,8 +1002,6 @@ public:
 			pageWriteStreamoutSignatures(pageIndex, rangeBegin, rangeEnd);
 			pageIndex++;
 		}
-		if (numPages > 0)
-			m_hasStreamoutData = true;
 	}
 
 	void checkAndSyncModifications(MPTR rangeBegin, MPTR rangeEnd, bool uploadData)
@@ -1039,7 +1037,12 @@ public:
 					// for pages that contain streamout data we do uploads with a much smaller granularity
 					// and skip uploading any data that is marked with streamout filler bytes
 					if (!uploadPageWithStreamoutFiltered(basePageIndex + i))
+					{
 						pageInfo->hasStreamoutData = false; // all streamout data was replaced
+						cemu_assert_debug(m_numStreamoutPages > 0);
+						if (m_numStreamoutPages > 0)
+							m_numStreamoutPages--;
+					}
 				}
 				pagePtr += CACHE_PAGE_SIZE;
 				pageInfo++;
@@ -1163,7 +1166,7 @@ public:
 	// returns true if the range does not contain any GPU-cache-only data and can be fully restored from RAM
 	bool isRAMOnly() const
 	{
-		return !m_hasStreamoutData;
+		return m_numStreamoutPages == 0;
 	}
 
 	MPTR GetRangeBegin() const { return m_rangeBegin; }
@@ -1172,7 +1175,7 @@ public:
 	uint32 GetDrawcallAge() const { return LatteGPUState.drawCallCounter - m_lastDrawcall; };
 	uint32 GetFrameAge() const { return LatteGPUState.frameCounter - m_lastFrame; };
 
-	bool HasStreamoutData() const { return m_hasStreamoutData; };
+	bool HasStreamoutData() const { return m_numStreamoutPages != 0; };
 
 private:
 	struct CachePageInfo
@@ -1192,7 +1195,7 @@ private:
 	// state tracking
 	uint32 m_lastModifyCheckCronon{ g_currentCacheChronon - 1 };
 	std::vector<CachePageInfo> m_pageInfo;
-	bool m_hasStreamoutData{ false };
+	uint32 m_numStreamoutPages{ 0 };
 	// invalidation
 	bool m_hasInvalidation{false};
 	MPTR m_invalidationRangeBegin;
@@ -1265,7 +1268,7 @@ private:
 			return false;
 		if (g_renderer->bufferCache_canWriteDirect(getBufferOffset(uploadBegin), uploadEnd - uploadBegin))
 			return false; // direct upload works
-		if (m_hasStreamoutData)
+		if (m_numStreamoutPages != 0)
 		{
 			PerfLog::BufferCacheRenameSkipped(0);
 			return false;
@@ -1279,9 +1282,9 @@ private:
 		// allocations while trying a few others
 		uint32 newOffset = 0;
 		bool found = false;
-		uint32 busyOffsets[4];
+		uint32 busyOffsets[8];
 		sint32 numBusy = 0;
-		for (sint32 attempt = 0; attempt < 4; attempt++)
+		for (sint32 attempt = 0; attempt < 8; attempt++)
 		{
 			uint32 offset;
 			if (!g_gpuBufferHeap->allocOffset(nodeSize, CACHE_PAGE_SIZE, offset))
@@ -1301,7 +1304,7 @@ private:
 			PerfLog::BufferCacheRenameSkipped(numBusy > 0 ? 3 : 2);
 			return false; // also when the renderer has no direct writes
 		}
-		g_deallocateQueue.emplace_back(m_cacheOffset);
+		g_deallocateQueue.emplace_back(m_cacheOffset, nodeSize);
 		m_cacheOffset = newOffset;
 		s_moving = true;
 		uploadPages(0, (uint32)m_pageInfo.size());
@@ -1324,9 +1327,12 @@ private:
 		CachePageInfo* pageInfoSrc = srcNode->m_pageInfo.data() + srcNode->getPageIndexFromAddrAligned(rangeBegin);
 		for (sint32 i = 0; i < numPages; i++)
 		{
+			const bool hadSO = pageInfoDst[i].hasStreamoutData;
 			pageInfoDst[i] = pageInfoSrc[i];
-			if (pageInfoSrc[i].hasStreamoutData)
-				m_hasStreamoutData = true;
+			if (pageInfoSrc[i].hasStreamoutData && !hadSO)
+				m_numStreamoutPages++;
+			else if (!pageInfoSrc[i].hasStreamoutData && hadSO && m_numStreamoutPages > 0)
+				m_numStreamoutPages--;
 		}
 	}
 
@@ -1453,7 +1459,11 @@ private:
 		cemu_assert_debug((rangeEnd & 0xF) == 0);
 
 		auto pageInfo = m_pageInfo.data() + pageIndex;
-		pageInfo->hasStreamoutData = true;
+		if (!pageInfo->hasStreamoutData)
+		{
+			pageInfo->hasStreamoutData = true;
+			m_numStreamoutPages++;
+		}
 
 		// if the whole page is replaced we can use a cached hash
 		if (pageRangeBegin == rangeBegin && pageRangeEnd == rangeEnd)
@@ -1498,7 +1508,8 @@ private:
 	}
 
 	static inline uint64 c_fullStreamoutPageHash = genStreamoutPageHash();
-	static std::vector<uint32> g_deallocateQueue;
+	static std::vector<std::pair<uint32, uint32>> g_deallocateQueue;
+	static std::vector<std::pair<uint32, uint32>> g_deferredFreeQueue;
 
 public:
     static void UnloadAll()
@@ -1515,12 +1526,50 @@ public:
             delete it;
         s_allCacheNodes.clear();
         g_deallocateQueue.clear();
+        g_deferredFreeQueue.clear();
     }
+
+	static void DrainDeferredFrees()
+	{
+		for (auto& itr : g_deferredFreeQueue)
+			g_gpuBufferHeap->freeOffset(itr.first);
+		g_deferredFreeQueue.clear();
+	}
 
 	static void ProcessDeallocations()
 	{
-		for(auto& itr : g_deallocateQueue)
-			g_gpuBufferHeap->freeOffset(itr);
+		static const bool s_deferFree = PerfLog::Tunable("bufcache_defer_free", 1) != 0;
+		const bool canCheckIdle = s_deferFree && g_renderer && g_renderer->bufferCache_hasDirectWrites();
+		if (canCheckIdle)
+		{
+			size_t i = 0;
+			while (i < g_deferredFreeQueue.size())
+			{
+				if (g_renderer->bufferCache_canWriteDirect(g_deferredFreeQueue[i].first, g_deferredFreeQueue[i].second))
+				{
+					g_gpuBufferHeap->freeOffset(g_deferredFreeQueue[i].first);
+					g_deferredFreeQueue[i] = g_deferredFreeQueue.back();
+					g_deferredFreeQueue.pop_back();
+				}
+				else
+				{
+					i++;
+				}
+			}
+			for (auto& itr : g_deallocateQueue)
+			{
+				if (g_deferredFreeQueue.size() < 256 && !g_renderer->bufferCache_canWriteDirect(itr.first, itr.second))
+					g_deferredFreeQueue.emplace_back(itr);
+				else
+					g_gpuBufferHeap->freeOffset(itr.first);
+			}
+		}
+		else
+		{
+			DrainDeferredFrees();
+			for (auto& itr : g_deallocateQueue)
+				g_gpuBufferHeap->freeOffset(itr.first);
+		}
 		g_deallocateQueue.clear();
 	}
 
@@ -1562,6 +1611,10 @@ public:
 	{
 		auto newRange = new BufferCacheNode(rangeBegin, rangeEnd);
 		if (!newRange->allocateCacheMemory())
+		{
+			DrainDeferredFrees();
+		}
+		if (!newRange->m_hasCacheAlloc && !newRange->allocateCacheMemory())
 		{
 			// not enough memory available, try to drop ram-only ranges from the ones we replace
 			for (size_t i = 0; i < overlappingObjects.size(); i++)
@@ -1611,7 +1664,8 @@ public:
 
 IntervalTree<MPTR, BufferCacheNode> g_gpuBufferCache;
 std::vector<BufferCacheNode*> s_gpuCacheQueryResult; // keep vector for query results around to reduce runtime allocations
-std::vector<uint32> BufferCacheNode::g_deallocateQueue;
+std::vector<std::pair<uint32, uint32>> BufferCacheNode::g_deallocateQueue;
+std::vector<std::pair<uint32, uint32>> BufferCacheNode::g_deferredFreeQueue;
 
 void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 {
