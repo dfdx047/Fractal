@@ -822,7 +822,7 @@ private:
 	// instead of a staging copy, so it does not have to end the render pass
 	static constexpr uint32 kBufferCacheUseBlockShift = 10; // 1 KB blocks
 	uint8* m_bufferCacheMapped{ nullptr };
-	std::vector<uint64> m_bufferCacheLastUse; // per block: id of the last command buffer that used it + 1 (0 = never)
+	std::vector<uint64> m_bufferCacheLastUse; // per block: ((cmdBufId + 1) << 1) | isMainUse (0 = never)
 	// the continued draws of a draw sequence reuse the buffer bindings of its first draw without marking them again.
 	// If a command buffer is submitted mid-sequence those ranges are not marked for the new one, so stay on staging uploads
 	bool m_inDrawSequence{ false };

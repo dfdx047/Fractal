@@ -1107,19 +1107,20 @@ public:
 			if (uploadBegin >= uploadEnd)
 				return; // reserve range not within invalidation or range is zero sized
 
-			if (uploadBegin == m_invalidationRangeBegin)
+			if (uploadBegin == m_invalidationRangeBegin && uploadEnd == m_invalidationRangeEnd)
 			{
-				m_invalidationRangeBegin = uploadEnd;
+				m_invalidationRangeBegin = m_invalidationRangeEnd;
 				checkAndSyncModifications(uploadBegin, uploadEnd, true);
 			}
-			if (uploadEnd == m_invalidationRangeEnd)
+			else if (uploadEnd == m_invalidationRangeEnd)
 			{
 				m_invalidationRangeEnd = uploadBegin;
 				checkAndSyncModifications(uploadBegin, uploadEnd, true);
 			}
 			else
 			{
-				// upload all of invalidation
+				// upload all of invalidation in one batch (trimming only the prefix can split a large
+				// non-renamable buffer upload into per-draw render-pass breaks on TBDR GPUs)
 				checkAndSyncModifications(m_invalidationRangeBegin, m_invalidationRangeEnd, true);
 				m_invalidationRangeBegin = m_invalidationRangeEnd;
 			}
@@ -1309,6 +1310,8 @@ private:
 		s_moving = true;
 		uploadPages(0, (uint32)m_pageInfo.size());
 		s_moving = false;
+		m_hasInvalidation = false;
+		m_invalidationRangeBegin = m_invalidationRangeEnd;
 		g_bufferCacheNodeMoved = true;
 		PerfLog::BufferCacheRename(nodeSize);
 		return true;

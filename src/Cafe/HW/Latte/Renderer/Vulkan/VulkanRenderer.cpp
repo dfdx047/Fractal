@@ -5641,7 +5641,7 @@ bool VulkanRenderer::bufferCache_isRangeIdle(uint32 bufferOffset, uint32 size) c
 	for (uint32 i = first; i <= last; i++)
 	{
 		const uint64 lastUse = m_bufferCacheLastUse[i];
-		if (lastUse != 0 && !HasCommandBufferFinished(lastUse - 1))
+		if (lastUse != 0 && !HasCommandBufferFinished((lastUse >> 1) - 1))
 			return false;
 	}
 	return true;
@@ -5649,12 +5649,12 @@ bool VulkanRenderer::bufferCache_isRangeIdle(uint32 bufferOffset, uint32 size) c
 
 bool VulkanRenderer::bufferCache_isRangeUnusedInCurrent(uint32 bufferOffset, uint32 size) const
 {
-	const uint64 current = GetCurrentCommandBufferId() + 1;
+	const uint64 currentMain = ((GetCurrentCommandBufferId() + 1) << 1) | 1ull;
 	const uint32 first = bufferOffset >> kBufferCacheUseBlockShift;
 	const uint32 last = (bufferOffset + size - 1) >> kBufferCacheUseBlockShift;
 	for (uint32 i = first; i <= last; i++)
 	{
-		if (m_bufferCacheLastUse[i] == current)
+		if (m_bufferCacheLastUse[i] == currentMain)
 			return false;
 	}
 	return true;
@@ -5664,7 +5664,7 @@ void VulkanRenderer::bufferCache_markInUse(uint32 bufferOffset, uint32 size)
 {
 	if (!m_bufferCacheMapped || size == 0)
 		return;
-	const uint64 useId = GetCurrentCommandBufferId() + 1;
+	const uint64 useId = ((GetCurrentCommandBufferId() + 1) << 1) | 1ull;
 	const uint32 first = bufferOffset >> kBufferCacheUseBlockShift;
 	const uint32 last = (bufferOffset + size - 1) >> kBufferCacheUseBlockShift;
 	for (uint32 i = first; i <= last; i++)
@@ -5688,9 +5688,9 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 		if (!m_bufferCacheDirectBlocked)
 		{
 			reason = 2;
-			const uint64 current = GetCurrentCommandBufferId() + 1;
+			const uint64 currentMain = ((GetCurrentCommandBufferId() + 1) << 1) | 1ull;
 			for (uint32 i = bufferOffset >> kBufferCacheUseBlockShift; i <= (bufferOffset + size - 1) >> kBufferCacheUseBlockShift; i++)
-				if (m_bufferCacheLastUse[i] == current)
+				if (m_bufferCacheLastUse[i] == currentMain)
 					reason = 1;
 		}
 		PerfLog::BufferUploadFallback(reason);
@@ -5709,6 +5709,7 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 	const bool inPrologue = s_bufPrologue && m_bufferCacheMapped && size > 0 && m_state.activeRenderpassFBO &&
 		!m_bufferCacheDirectBlocked && bufferCache_isRangeUnusedInCurrent(bufferOffset, size);
 	VkCommandBuffer mainCommandBuffer = m_state.currentCommandBuffer;
+	bool prologueOverlap = false;
 	if (inPrologue)
 	{
 		VkCommandBuffer prologue = m_prologueCommandBuffers[m_commandBufferIndex];
@@ -5724,14 +5725,33 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 		}
 		m_state.currentCommandBuffer = prologue;
 		m_recordingPrologue = true;
+		const uint64 currentPrologue = (GetCurrentCommandBufferId() + 1) << 1;
+		const uint32 first = bufferOffset >> kBufferCacheUseBlockShift;
+		const uint32 last = (bufferOffset + size - 1) >> kBufferCacheUseBlockShift;
+		for (uint32 i = first; i <= last; i++)
+		{
+			if (m_bufferCacheLastUse[i] == currentPrologue)
+				prologueOverlap = true;
+			m_bufferCacheLastUse[i] = currentPrologue;
+		}
 	}
 	else
 	{
 		draw_endRenderPass(PerfLog::RenderPassEnd::BufferUpload);
+		bufferCache_markInUse(bufferOffset, size); // the copy below writes it
 	}
-	bufferCache_markInUse(bufferOffset, size); // the copy below writes it
 
-	if (!inPrologue)
+	if (inPrologue)
+	{
+		if (prologueOverlap)
+		{
+			VkMemoryBarrier memBarrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+			memBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			memBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			vkCmdPipelineBarrier(m_state.currentCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &memBarrier, 0, nullptr, 0, nullptr);
+		}
+	}
+	else
 	{
 		barrier_bufferRange<ANY_TRANSFER | HOST_WRITE, ANY_TRANSFER,
 			BUFFER_SHADER_READ, TRANSFER_WRITE>(
