@@ -1458,9 +1458,9 @@ void VulkanRenderer::draw_setRenderPass()
 	// Skip storing depth/stencil when this draw doesn't write them and the previous pass on this framebuffer didn't
 	// either; a later draw that writes them restarts the pass with the store (see above). Nothing was written
 	// before the restart, so the memory still holds what the new pass loads.
-	// Default auto (-1) enables this ONLY on ARM Mali (where VK_ATTACHMENT_STORE_OP_NONE avoids ~450-730 tile depth stores/s).
+	// Default auto (-1) enables this on ARM Mali and Mesa Turnip (avoids ~450-730 tile depth stores/s).
 	static const sint64 s_depthStoreNoneMode = PerfLog::Tunable("depth_store_none", -1);
-	const bool depthStoreNone = s_depthStoreNoneMode > 0 || (s_depthStoreNoneMode < 0 && m_isMali);
+	const bool depthStoreNone = s_depthStoreNoneMode > 0 || (s_depthStoreNoneMode < 0 && (m_isMali || m_isTurnip));
 	const bool canSkipDepthStore = depthStoreNone && fboVk->hasDepthBuffer() &&
 		(m_featureControl.deviceExtensions.dynamic_rendering || fboVk->GetRenderPassObjNoDepthStore());
 	m_state.renderPassDepthStoreNone = canSkipDepthStore && !fboVk->m_depthWrittenLastPass && !(draw_getCurrentWriteAspects(fboVk, nullptr) & kDepthStencil);

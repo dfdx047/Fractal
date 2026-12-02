@@ -217,14 +217,14 @@ void VulkanRenderer::DetermineVendor()
 		// creation and pipeline feedback/cache-control paths (#15, #25)
 		m_featureControl.disableMultithreadedCompilation = true;
 	}
-	// ARM Mali (CSF/Valhall, vendorID 0x13B5): omitting VERTEX/GEOMETRY shader stages from per-copy/clear
-	// image barriers avoids severe FRAGMENT->VERTEX pipeline bubbles (+12-13% FPS on Mali-G615 in NFS MW U and BotW).
-	// Default auto (-1) enables this ONLY on Mali so Adreno/Turnip/Xclipse behavior is 100% unchanged.
+	// ARM Mali (CSF/Valhall, vendorID 0x13B5) and Mesa Turnip (Adreno): omitting VERTEX/GEOMETRY shader stages
+	// from per-copy/clear image barriers avoids FRAGMENT->VERTEX pipeline bubbles (+12-13% FPS on Mali-G615;
+	// part of +6.3% FPS / +9.7% 1% low on Adreno 650 Turnip/PurpleVK in BotW).
 	// Override via perf/tuning.txt: frag_only_barriers=0 (off) or frag_only_barriers=1 (force on).
 	const sint64 fragBarrierMode = PerfLog::Tunable("frag_only_barriers", -1);
-	m_fragOnlyBarriers = fragBarrierMode > 0 || (fragBarrierMode < 0 && m_isMali);
+	m_fragOnlyBarriers = fragBarrierMode > 0 || (fragBarrierMode < 0 && (m_isMali || m_isTurnip));
 	if (m_fragOnlyBarriers)
-		cemuLog_log(LogType::Force, "Vulkan: frag_only_barriers=1 (Mali={}, mode={})", m_isMali ? 1 : 0, fragBarrierMode);
+		cemuLog_log(LogType::Force, "Vulkan: frag_only_barriers=1 (Mali={}, Turnip={}, mode={})", m_isMali ? 1 : 0, m_isTurnip ? 1 : 0, fragBarrierMode);
 	// Adreno (Qualcomm driver and Turnip) returns NaN from min/max/clamp with a NaN operand where the R600 returns the other
 	// operand, so a NaN the console drops reaches the framebuffer: Watch Dogs' May Stadium washed out to white on the RP5
 	m_minMaxReturnsNaN = properties.properties.vendorID == 0x5143;
@@ -2629,16 +2629,16 @@ void VulkanRenderer::WaitForNextFinishedCommandBuffer()
 // after all earlier submits on the queue (barrier scopes cover everything earlier in submission order). Turnip on KGSL can
 // resolve binary semaphore waits on the CPU, and ARM Mali CSF serializes chained binary semaphores across submits
 // (+14% FPS in Bayonetta 2, +7% in BotW, locked 30 FPS in NFS MW U on Mali-G615).
-// Default auto (-1) disables sem_chain ONLY on ARM Mali (vendorID 0x13B5) so Adreno/Turnip/Xclipse stay unchanged.
-static bool UseSubmitSemaphoreChain(bool isMali)
+// Default auto (-1) disables sem_chain on ARM Mali and Mesa Turnip (cuts vkQueueSubmit stalls 4x on Adreno 650 Turnip/PurpleVK).
+static bool UseSubmitSemaphoreChain(bool disableByDefault)
 {
 	static const sint64 s_mode = PerfLog::Tunable("sem_chain", -1);
-	return s_mode > 0 || (s_mode < 0 && !isMali);
+	return s_mode > 0 || (s_mode < 0 && !disableByDefault);
 }
 
-static void CmdQueueOrderBarrier(VkCommandBuffer cmd, bool isMali)
+static void CmdQueueOrderBarrier(VkCommandBuffer cmd, bool disableByDefault)
 {
-	if (UseSubmitSemaphoreChain(isMali))
+	if (UseSubmitSemaphoreChain(disableByDefault))
 		return;
 	VkMemoryBarrier barrier{};
 	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -2686,7 +2686,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 
 	// signal current command buffer semaphore
 	VkSemaphore signalSemArray[2];
-	const bool semChain = UseSubmitSemaphoreChain(m_isMali);
+	const bool semChain = UseSubmitSemaphoreChain(m_isMali || m_isTurnip);
 	if (!semChain)
 	{
 		submitInfo.signalSemaphoreCount = signalSemaphore != VK_NULL_HANDLE ? 1 : 0;
@@ -2755,7 +2755,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	vkBeginCommandBuffer(m_state.currentCommandBuffer, &beginInfo);
-	CmdQueueOrderBarrier(m_state.currentCommandBuffer, m_isMali);
+	CmdQueueOrderBarrier(m_state.currentCommandBuffer, m_isMali || m_isTurnip);
 	PerfTimestampBegin();
 
 	// make sure some states are set for this command buffer
@@ -4928,7 +4928,7 @@ void VulkanRenderer::texture_loadSlice(LatteTexture* hostTexture, sint32 width, 
 			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 			vkBeginCommandBuffer(prologue, &beginInfo);
-			CmdQueueOrderBarrier(prologue, m_isMali);
+			CmdQueueOrderBarrier(prologue, m_isMali || m_isTurnip);
 			m_prologueBegun = true;
 		}
 		m_state.currentCommandBuffer = prologue;
@@ -5275,7 +5275,7 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 			vkBeginCommandBuffer(prologue, &beginInfo);
-			CmdQueueOrderBarrier(prologue, m_isMali);
+			CmdQueueOrderBarrier(prologue, m_isMali || m_isTurnip);
 			m_prologueBegun = true;
 		}
 		m_state.currentCommandBuffer = prologue;
@@ -5798,7 +5798,7 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 			vkBeginCommandBuffer(prologue, &beginInfo);
-			CmdQueueOrderBarrier(prologue, m_isMali);
+			CmdQueueOrderBarrier(prologue, m_isMali || m_isTurnip);
 			m_prologueBegun = true;
 		}
 		m_state.currentCommandBuffer = prologue;

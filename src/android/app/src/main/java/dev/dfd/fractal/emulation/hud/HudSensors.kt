@@ -36,8 +36,11 @@ internal class HudSensors(context: Context) {
     /** Readings, by [HudItem] ordinal; [HudItem.CHARGING] is 1 or 0. */
     fun sample(mask: Int, out: IntArray) {
         val wantsGpu = mask and HudItem.GPU_USAGE.bit != 0
-        setEmulatorGpuLoad(wantsGpu)
-        if (wantsGpu) out[HudItem.GPU_USAGE.ordinal] = readGpu()
+        if (wantsGpu) {
+            out[HudItem.GPU_USAGE.ordinal] = readGpu()
+        } else {
+            setEmulatorGpuLoad(false)
+        }
         if (mask and HudItem.CPU_USAGE.bit != 0) out[HudItem.CPU_USAGE.ordinal] = readCpuUsage()
         if (mask and HudItem.CPU_TEMP.bit != 0) out[HudItem.CPU_TEMP.ordinal] = readCpuTemp()
         if (mask and HudItem.RAM.bit != 0) out[HudItem.RAM.ordinal] = readRam()
@@ -75,14 +78,16 @@ internal class HudSensors(context: Context) {
     }
 
     private fun readGpu(): Int {
-        val emulator = runCatching { NativeEmulation.getGpuLoadPercent() }.getOrDefault(-1)
-        if (emulator >= 0) return emulator
+        // Prefer readable hardware sysfs counters (e.g. KGSL gpubusy) over Vulkan command-buffer timestamps:
+        // some custom drivers (such as PurpleVK 25.1) report a miscalibrated timestampPeriod (~0.6x real Adreno
+        // clock), and reading sysfs avoids extra GPU timestamp writes on every command buffer.
         var paths = gpuPaths ?: detectGpuPaths().also { gpuPaths = it }
         for (path in paths) {
             val value = readGpuSample(path)
             if (value >= 0) {
                 gpuEverRead = true
                 gpuFailures = 0
+                setEmulatorGpuLoad(false)
                 return value
             }
             // the system took the node away (or never really let it be read): stop trying it
@@ -93,7 +98,8 @@ internal class HudSensors(context: Context) {
         }
         // nodes that open but never give a number
         if (!gpuEverRead && paths.isNotEmpty() && ++gpuFailures >= GPU_GIVE_UP_SAMPLES) gpuPaths = emptyArray()
-        return -1
+        setEmulatorGpuLoad(true)
+        return runCatching { NativeEmulation.getGpuLoadPercent() }.getOrDefault(-1)
     }
 
     private fun detectGpuPaths(): Array<String> {
