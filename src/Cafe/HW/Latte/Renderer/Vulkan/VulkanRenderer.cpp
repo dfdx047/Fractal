@@ -5258,13 +5258,29 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	srcVkObj->flagForCurrentCommandBuffer();
 	dstVkObj->flagForCurrentCommandBuffer();
 
-	// make sure all write operations to the src image have finished
-	barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL);
-	// make sure all read and write operations to the dst image have finished
-	if (m_fragOnlyBarriers)
-		barrier_image<SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	// make sure all write operations to src and all read/write operations to dst have finished
+	static const bool s_batchCopyBarriers = PerfLog::Tunable("batch_copy_barriers", 1) != 0;
+	if (s_batchCopyBarriers)
+	{
+		if (m_fragOnlyBarriers)
+			barrier_image2<SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE, SYNC_OP::TRANSFER_READ,
+				SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::TRANSFER_WRITE>(
+					srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL,
+					dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+		else
+			barrier_image2<SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE, SYNC_OP::TRANSFER_READ,
+				SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::TRANSFER_WRITE>(
+					srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL,
+					dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	}
 	else
-		barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	{
+		barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL);
+		if (m_fragOnlyBarriers)
+			barrier_image<SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+		else
+			barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
+	}
 
 	// diagnostics (perf/tuning.txt log_copies=1): every distinct kind of image copy, once
 	static const bool s_logCopies = PerfLog::Tunable("log_copies", 0) != 0;
@@ -5305,7 +5321,20 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 
 	// make sure the transfer is finished before the image is read or written
 	PassProfileBeginNamed("copy barrier out");
-	if (m_fragOnlyBarriers)
+	if (s_batchCopyBarriers)
+	{
+		if (m_fragOnlyBarriers)
+			barrier_image2<SYNC_OP::TRANSFER_READ, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE,
+				SYNC_OP::TRANSFER_WRITE, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(
+					srcVk, region.srcSubresource, srcVk->GetDefaultLayout(),
+					dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
+		else
+			barrier_image2<SYNC_OP::TRANSFER_READ, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE,
+				SYNC_OP::TRANSFER_WRITE, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(
+					srcVk, region.srcSubresource, srcVk->GetDefaultLayout(),
+					dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
+	}
+	else if (m_fragOnlyBarriers)
 	{
 		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, srcVk->GetDefaultLayout());
 		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, dstVk->GetDefaultLayout());

@@ -676,7 +676,21 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 
 	cemu_assert_debug(srcTextureVk->GetImageObj()->m_image != dstTextureVk->GetImageObj()->m_image);
 
-	if (m_fragOnlyBarriers)
+	static const bool s_batchCopyBarriers = PerfLog::Tunable("batch_copy_barriers", 1) != 0;
+	if (s_batchCopyBarriers)
+	{
+		if (m_fragOnlyBarriers)
+			barrier_image2<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG,
+				SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_WRITE>(
+					srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout(),
+					dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
+		else
+			barrier_image2<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ,
+				SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_WRITE>(
+					srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout(),
+					dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
+	}
+	else if (m_fragOnlyBarriers)
 	{
 		barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ_FRAG>(srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout());
 		barrier_image<SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_WRITE>(dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
@@ -705,7 +719,20 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
 	PassProfileEndPass();
 
-	if (m_fragOnlyBarriers)
+	if (s_batchCopyBarriers)
+	{
+		if (m_fragOnlyBarriers)
+			barrier_image2<SYNC_OP::IMAGE_READ_FRAG, SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER,
+				SYNC_OP::IMAGE_WRITE, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(
+					srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout(),
+					dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
+		else
+			barrier_image2<SYNC_OP::IMAGE_READ, SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER,
+				SYNC_OP::IMAGE_WRITE, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(
+					srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout(),
+					dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
+	}
+	else if (m_fragOnlyBarriers)
 	{
 		barrier_image<SYNC_OP::IMAGE_READ_FRAG, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcTextureVk, srcImageSubresource, srcTextureVk->GetDefaultLayout());
 		barrier_image<SYNC_OP::IMAGE_WRITE, SYNC_OP::IMAGE_READ_FRAG | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstTextureVk, dstImageSubresource, dstTextureVk->GetDefaultLayout());
