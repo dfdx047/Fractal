@@ -3,14 +3,23 @@ package dev.dfd.fractal.emulation
 import android.annotation.SuppressLint
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import dev.dfd.fractal.common.ui.fractal.dialogHints
 import dev.dfd.fractal.common.ui.fractal.PadButton
 import dev.dfd.fractal.common.ui.fractal.ButtonHint
@@ -497,6 +506,7 @@ fun EmulationScreen(
             inputMode = if (session != null && !editorTesting) InputMode.EDIT else InputMode.DEFAULT,
             controller = overlayController,
             palette = overlayPaletteFor(shownOverlaySettings),
+            passthroughToMainSurface = !sideMenuState.isPadVisible,
             onLegacyLayout = viewModel::migrateLegacyInputOverlayLayout,
             onShortcut = HotkeyManager::trigger,
             onInputMoved = { target, rect, portrait ->
@@ -666,12 +676,9 @@ private fun EmulationSurfaces(
     onMainSurfaceView: (SurfaceView?) -> Unit = {},
     canShowPad: Boolean = true,
 ) {
-    if (gamePadPosition == null) {
-        return
-    }
-
-    val isVertical = gamePadPosition.isVertical()
-    val appearsAfterTV = gamePadPosition.appearsAfterTV()
+    val resolvedPosition = gamePadPosition ?: GamePadPosition.RIGHT
+    val isVertical = resolvedPosition.isVertical()
+    val appearsAfterTV = resolvedPosition.appearsAfterTV()
     val context = LocalContext.current
     val secondDisplay = rememberSecondDisplay()
     // the presentation goes away while the game is in the background and comes back with it: its surface is
@@ -762,7 +769,13 @@ private fun EmulationSurface(
         modifier = modifier,
         factory = { context ->
             SurfaceView(context).apply {
-                var firstChange = true
+                var initialized = false
+
+                fun tryInit(holder: SurfaceHolder, width: Int, height: Int) {
+                    if (initialized || width <= 0 || height <= 0 || !holder.surface.isValid) return
+                    initialized = true
+                    afterInit()
+                }
 
                 setOnTouchListener(CanvasOnTouchListener(isTV))
 
@@ -772,15 +785,38 @@ private fun EmulationSurface(
                     override fun surfaceChanged(
                         holder: SurfaceHolder, format: Int, width: Int, height: Int
                     ) {
-                        if (firstChange) {
-                            afterInit()
-                            firstChange = false
+                        tryInit(holder, width, height)
+                    }
+
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        val frame = holder.surfaceFrame
+                        val w = if (frame.width() > 0) frame.width() else width
+                        val h = if (frame.height() > 0) frame.height() else height
+                        if (w > 0 && h > 0 && holder.surface.isValid) {
+                            holderCallback.surfaceChanged(holder, 0, w, h)
+                            tryInit(holder, w, h)
                         }
                     }
 
-                    override fun surfaceCreated(holder: SurfaceHolder) {}
-
                     override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                })
+
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        post {
+                            if (!initialized && holder.surface.isValid) {
+                                val frame = holder.surfaceFrame
+                                val w = if (frame.width() > 0) frame.width() else width
+                                val h = if (frame.height() > 0) frame.height() else height
+                                if (w > 0 && h > 0) {
+                                    holderCallback.surfaceChanged(holder, 0, w, h)
+                                    tryInit(holder, w, h)
+                                }
+                            }
+                        }
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) {}
                 })
                 onView(this)
             }
@@ -799,15 +835,41 @@ private fun EmulationQuitConfirmationDialog(onQuit: () -> Unit, onDismiss: () ->
     )
 }
 
+/**
+ * Drawn inside the EmulationActivity window rather than as a separate Dialog window: on external
+ * USB-C displays (e.g. Redmagic GameSpace), spawning a modal Dialog window before the SurfaceView
+ * is laid out can prevent surfaceChanged from being delivered and stall startup (#22).
+ */
 @Composable
 private fun EmulationLoadingDialog() {
-    FractalAlertDialog(
-        title = { Text(tr("Initializing emulation")) },
-        text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) },
-        confirmButton = {},
-        onDismissRequest = {},
-        hints = emptyList(),
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.65f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(24.dp)
+                .widthIn(min = 260.dp, max = 380.dp),
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+            tonalElevation = AlertDialogDefaults.TonalElevation,
+            border = BorderStroke(1.dp, FractalTheme.colors.border),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = tr("Initializing emulation"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = FractalTheme.colors.text,
+                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
 }
 
 @Composable

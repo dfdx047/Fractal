@@ -5,10 +5,12 @@ import kotlinx.coroutines.delay
 import dev.dfd.fractal.common.customdrivers.DriverGuard
 import dev.dfd.fractal.common.ui.localization.tr
 import android.content.Context
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -198,10 +200,15 @@ class EmulationActivity : AppCompatActivity() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
 
-        inputManager.onResume(display.rotation)
+        inputManager.onResume(display?.rotation ?: Surface.ROTATION_0)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, null)
         updatePreferredRefreshRate()
     }

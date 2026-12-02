@@ -246,6 +246,9 @@ class EmulationViewModel(
             width: Int,
             height: Int,
         ) {
+            if (width <= 0 || height <= 0 || !surfaceHolder.surface.isValid) {
+                return
+            }
             try {
                 NativeEmulation.setSurfaceSize(width, height, isMainCanvas)
 
