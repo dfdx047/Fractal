@@ -5220,8 +5220,11 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	}
 
 	// copies between two non-mutable images of different formats go through a buffer: with framebuffer compression on
-	// both images the Adreno 650 driver fails command buffer submission (Xenoblade Chronicles X)
-	static const bool s_copyViaBuffer = PerfLog::Tunable("copy_via_buffer", 1) != 0;
+	// both images the Adreno 650 driver fails command buffer submission (Xenoblade Chronicles X).
+	// Default auto (-1) disables this staging round-trip on ARM Mali where direct vkCmdCopyImage works cleanly and
+	// avoids staging buffer copies + enables copy_prologue (measured +2.8% FPS / +3.9% 1% low on Mali-G57 Darksiders II).
+	static const sint64 s_copyViaBufferMode = PerfLog::Tunable("copy_via_buffer", -1);
+	const bool s_copyViaBuffer = s_copyViaBufferMode > 0 || (s_copyViaBufferMode < 0 && !m_isMali);
 	const uint32 texelSize = VkFormatTexelSize(srcVkObj->m_format);
 	const bool useCopyViaBuffer = s_copyViaBuffer && srcVkObj->m_format != dstVkObj->m_format && !srcVk->m_isMutableFormat && !dstVk->m_isMutableFormat &&
 		texelSize != 0 && texelSize == VkFormatTexelSize(dstVkObj->m_format) &&
