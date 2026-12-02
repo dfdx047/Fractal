@@ -584,7 +584,7 @@ void PipelineCompiler::InitRasterizerState(const LatteContextRegister& latteRegi
 	if (vkRenderer->m_featureControl.deviceExtensions.nv_fill_rectangle && isPrimitiveRect)
 		rasterizer.polygonMode = VK_POLYGON_MODE_FILL_RECTANGLE_NV;
 
-	rasterizer.depthClampEnable = VK_TRUE; // depth clamping is always enabled
+	rasterizer.depthClampEnable = vkRenderer->m_featureControl.deviceFeatures.depth_clamp ? VK_TRUE : VK_FALSE;
 
 	rasterizer.lineWidth = 1.0f; // TODO -> mmPA_SU_LINE_CNTL
 
@@ -661,7 +661,9 @@ void PipelineCompiler::InitBlendState(const LatteContextRegister& latteRegister,
 
 	usesBlendConstants = false;
 
-	for (size_t i = 0; i < colorBlendAttachments.size(); i++)
+	const uint32 colorAttachmentCount = std::min<uint32>(renderPassObj->GetColorAttachmentCount(), static_cast<uint32>(colorBlendAttachments.size()));
+
+	for (size_t i = 0; i < colorAttachmentCount; i++)
 	{
 		auto& entry = colorBlendAttachments[i];
 		if (((blendEnableMask & (1 << i))) != 0)
@@ -738,8 +740,8 @@ void PipelineCompiler::InitBlendState(const LatteContextRegister& latteRegister,
 		}
 	}
 
-	colorBlending.attachmentCount = colorBlendAttachments.size();
-	colorBlending.pAttachments = colorBlendAttachments.data();
+	colorBlending.attachmentCount = colorAttachmentCount;
+	colorBlending.pAttachments = colorAttachmentCount > 0 ? colorBlendAttachments.data() : nullptr;
 
 	// we use VK_DYNAMIC_STATE_BLEND_CONSTANTS, the blend constants here don't matter
 	colorBlending.blendConstants[0] = 0;
@@ -1021,7 +1023,7 @@ bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool show
 	pipelineInfo.pColorBlendState = &colorBlending;
 	pipelineInfo.layout = m_pipelineLayout;
 	pipelineInfo.renderPass = m_renderPassObj->m_renderPass;
-	pipelineInfo.pDepthStencilState = &depthStencilState;
+	pipelineInfo.pDepthStencilState = (!vkRenderer->IsPowerVR() || m_renderPassObj->GetDepthFormat() != VK_FORMAT_UNDEFINED) ? &depthStencilState : nullptr;
 	pipelineInfo.subpass = 0;
 	pipelineInfo.basePipelineHandle = nullptr;
 	pipelineInfo.flags = 0;

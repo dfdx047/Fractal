@@ -760,11 +760,13 @@ private:
 	bool m_isTurnip{false};
 	bool m_isPanVK{false};
 	bool m_isMali{false};
+	bool m_isPowerVR{false};
 	bool m_fragOnlyBarriers{false};
 	uint32 m_gpuFamilyTag{0};
 public:
 	uint32 GetGpuFamilyTag() const { return m_gpuFamilyTag; }
 	bool IsMali() const { return m_isMali; }
+	bool IsPowerVR() const { return m_isPowerVR; }
 private:
 	// streamout through VK_EXT_transform_feedback instead of storage buffer writes from the vertex shader. Drivers without
 	// vertexPipelineStoresAndAtomics (the Mali vendor driver) can't do the latter: the writes were dropped and games that build

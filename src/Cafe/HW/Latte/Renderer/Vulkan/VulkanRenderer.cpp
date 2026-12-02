@@ -210,6 +210,13 @@ void VulkanRenderer::DetermineVendor()
 	m_isTurnip = driverId == VK_DRIVER_ID_MESA_TURNIP;
 	m_isPanVK = driverId == VK_DRIVER_ID_MESA_PANVK;
 	m_isMali = properties.properties.vendorID == 0x13B5;
+	m_isPowerVR = properties.properties.vendorID == 0x1010;
+	if (m_isPowerVR)
+	{
+		// PowerVR B-series (BXM-8-256, 1.15@6133110) crashes in vulkan.mtk.so during async/multithreaded pipeline
+		// creation and pipeline feedback/cache-control paths (#15, #25)
+		m_featureControl.disableMultithreadedCompilation = true;
+	}
 	// ARM Mali (CSF/Valhall, vendorID 0x13B5): omitting VERTEX/GEOMETRY shader stages from per-copy/clear
 	// image barriers avoids severe FRAGMENT->VERTEX pipeline bubbles (+12-13% FPS on Mali-G615 in NFS MW U and BotW).
 	// Default auto (-1) enables this ONLY on Mali so Adreno/Turnip/Xclipse behavior is 100% unchanged.
@@ -448,6 +455,12 @@ void VulkanRenderer::GetDeviceFeatures()
 	/* Determine which subfeatures we can use */
 
 	m_featureControl.deviceExtensions.pipeline_creation_cache_control = pcc.pipelineCreationCacheControl;
+	if (m_isPowerVR)
+	{
+		m_featureControl.deviceExtensions.pipeline_creation_cache_control = false;
+		m_featureControl.deviceExtensions.pipeline_feedback = false;
+		cemuLog_log(LogType::Force, "Vulkan: PowerVR driver detected: using synchronous single-threaded pipeline compilation");
+	}
 	m_featureControl.deviceExtensions.custom_border_color_without_format = m_featureControl.deviceExtensions.custom_border_color && bcf.customBorderColorWithoutFormat;
 	m_featureControl.shaderFloatControls.shaderRoundingModeRTEFloat32 = m_featureControl.deviceExtensions.shader_float_controls && pfcp.shaderRoundingModeRTEFloat32;
 	if(!m_featureControl.shaderFloatControls.shaderRoundingModeRTEFloat32)
@@ -6298,15 +6311,21 @@ VKRObjectRenderPass::VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint3
 		attachments_descriptions.emplace_back(entry);
 	}
 
-	// todo - use numColorAttachments instead of .size() or colorAttachmentCount (needs adjusting in many places)
+	// Trim trailing VK_ATTACHMENT_UNUSED slots and pass nullptr for unused depth/stencil on PowerVR:
+	// PowerVR BXM-8-256 (1.15@6133110) segfaults inside vkCreateGraphicsPipelines when subpass color attachments
+	// contain trailing VK_ATTACHMENT_UNUSED slots (#15, #25). Keep other drivers on the original layout.
+	const bool trimUnusedAttachments = VulkanRenderer::GetInstance()->IsPowerVR();
+	m_colorAttachmentCount = trimUnusedAttachments
+		? std::min<uint32>(static_cast<uint32>(std::max<sint32>(0, colorAttachmentCount)), static_cast<uint32>(numColorAttachments))
+		: static_cast<uint32>(std::max<sint32>(0, colorAttachmentCount));
 
 	VkSubpassDescription subpass{};
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	subpass.colorAttachmentCount = colorAttachmentCount;
-	subpass.pColorAttachments = color_attachments_references.data();
+	subpass.colorAttachmentCount = m_colorAttachmentCount;
+	subpass.pColorAttachments = m_colorAttachmentCount > 0 ? color_attachments_references.data() : nullptr;
 	subpass.inputAttachmentCount = 0;
 	subpass.pInputAttachments = nullptr;
-	subpass.pDepthStencilAttachment = &depth_stencil_attachments_references;
+	subpass.pDepthStencilAttachment = (!trimUnusedAttachments || hasDepthStencilAttachment) ? &depth_stencil_attachments_references : nullptr;
 
 	VkRenderPassCreateInfo renderPassInfo{};
 	renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
