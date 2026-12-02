@@ -10,8 +10,10 @@
 #include "Cafe/HW/Latte/Common/RegisterSerializer.h"
 #include "Cemu/FileCache/FileCache.h"
 #include "Cafe/HW/Latte/Core/LatteShaderCache.h"
+#include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "util/helpers/helpers.h"
 #include <openssl/sha.h>
+#include <unistd.h>
 
 struct
 {
@@ -48,8 +50,18 @@ uint32 VulkanPipelineStableCache::BeginLoading(uint64 cacheTitleId)
 	// get core count
 	uint32 cpuCoreCount = GetPhysicalCoreCount();
 	m_numCompilationThreads = std::clamp(cpuCoreCount, 1u, 8u);
+	// Match PipelineCompiler::CompileThreadPool_Start() on mobile SoCs: spawning 8 concurrent vkCreateGraphicsPipelines
+	// threads during boot preload multiplies driver compiler IR/AST RAM (causing ~3.2 GB RSS OOMs in Watch Dogs on
+	// Adreno 830 and heavy page-fault pressure on 4 GB devices) without speeding up compilation.
+	{
+		const uint64 ramBytes = (uint64)sysconf(_SC_PHYS_PAGES) * (uint64)sysconf(_SC_PAGE_SIZE);
+		m_numCompilationThreads = ramBytes < 6ull * 1024 * 1024 * 1024 ? 1u : 2u;
+	}
+	if (const int overrideThreads = (int)PerfLog::Tunable("cache_compile_threads", 0); overrideThreads > 0)
+		m_numCompilationThreads = (uint32)overrideThreads;
 	if (VulkanRenderer::GetInstance()->GetDisableMultithreadedCompilation())
 		m_numCompilationThreads = 1;
+	cemuLog_log(LogType::Force, "Pipeline cache preload threads: {}", m_numCompilationThreads.load());
 
 	for (uint32 i = 0; i < m_numCompilationThreads; i++)
 	{
@@ -236,6 +248,12 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 	LatteDecompilerShader* vertexShader = nullptr;
 	LatteDecompilerShader* geometryShader = nullptr;
 	LatteDecompilerShader* pixelShader = nullptr;
+	auto cleanupEarly = [&]() {
+		s_spinlockSharedInternal.lock();
+		delete lcr;
+		delete cachedPipeline;
+		s_spinlockSharedInternal.unlock();
+	};
 	// find vertex shader
 	if (cachedPipeline->vsHash.isPresent)
 	{
@@ -243,6 +261,7 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		if (!vertexShader)
 		{
 			cemuLog_logDebug(LogType::Force, "Vertex shader not found in cache");
+			cleanupEarly();
 			return;
 		}
 	}
@@ -253,6 +272,7 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		if (!geometryShader)
 		{
 			cemuLog_logDebug(LogType::Force, "Geometry shader not found in cache");
+			cleanupEarly();
 			return;
 		}
 	}
@@ -263,6 +283,7 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		if (!pixelShader)
 		{
 			cemuLog_logDebug(LogType::Force, "Pixel shader not found in cache");
+			cleanupEarly();
 			return;
 		}
 	}
@@ -270,6 +291,7 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 	if (!pixelShader)
 	{
 		cemu_assert_debug(false);
+		cleanupEarly();
 		return;
 	}
 	auto renderPass = __CreateTemporaryRenderPass(pixelShader, *lcr);
@@ -284,8 +306,10 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		if (!pipelineCompiler.InitFromCurrentGPUState(pipelineInfo, *lcr, renderPass, requiresRobustBufferAccess))
 		{
 			s_spinlockSharedInternal.lock();
+			delete pipelineInfo;
 			delete lcr;
 			delete cachedPipeline;
+			VulkanRenderer::GetInstance()->ReleaseDestructibleObject(renderPass);
 			s_spinlockSharedInternal.unlock();
 			return;
 		}
