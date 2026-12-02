@@ -467,7 +467,7 @@ private fun GraphicPacksStep(goToGraphicPacks: () -> Unit) {
     val context = LocalContext.current
     val versionFile = remember { context.internalFolder().resolve("graphicPacks/downloadedGraphicPacks/version.txt") }
     LaunchedEffect(Unit) {
-        SetupPacksDownload.installedVersion.value = versionFile?.takeIf { it.exists() }?.readText()?.trim()
+        SetupPacksDownload.installedVersion.value = versionFile.takeIf { it.exists() }?.readText()?.trim()
     }
     val installedVersion by SetupPacksDownload.installedVersion.collectAsState()
     val status by SetupPacksDownload.status.collectAsState()
@@ -495,7 +495,7 @@ private fun GraphicPacksStep(goToGraphicPacks: () -> Unit) {
                     .collect {
                         SetupPacksDownload.status.value = it
                         if (it == GraphicPacksDownloadStatus.FINISHED_DOWNLOADING)
-                            SetupPacksDownload.installedVersion.value = versionFile?.takeIf { f -> f.exists() }?.readText()?.trim()
+                            SetupPacksDownload.installedVersion.value = versionFile.takeIf { f -> f.exists() }?.readText()?.trim()
                     }
             }
         },
