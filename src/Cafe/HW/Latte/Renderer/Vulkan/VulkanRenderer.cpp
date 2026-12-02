@@ -5093,12 +5093,8 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	LatteTextureVk* srcVk = static_cast<LatteTextureVk*>(src);
 	LatteTextureVk* dstVk = static_cast<LatteTextureVk*>(dst);
 
-	draw_endRenderPass(PerfLog::RenderPassEnd::Copy); // vkCmdCopyImage must be called outside of a renderpass
-
-	VKRObjectTexture* srcVkObj = srcVk->GetImageObj();
-	VKRObjectTexture* dstVkObj = dstVk->GetImageObj();
-	srcVkObj->flagForCurrentCommandBuffer();
-	dstVkObj->flagForCurrentCommandBuffer();
+	VKRObjectTexture* srcVkObj = srcVk->GetImageObjUntracked();
+	VKRObjectTexture* dstVkObj = dstVk->GetImageObjUntracked();
 
 	VkImageCopy region{};
 	region.srcOffset.x = effectiveSrcX;
@@ -5178,6 +5174,45 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 		}
 	}
 
+	// copies between two non-mutable images of different formats go through a buffer: with framebuffer compression on
+	// both images the Adreno 650 driver fails command buffer submission (Xenoblade Chronicles X)
+	static const bool s_copyViaBuffer = PerfLog::Tunable("copy_via_buffer", 1) != 0;
+	const uint32 texelSize = VkFormatTexelSize(srcVkObj->m_format);
+	const bool useCopyViaBuffer = s_copyViaBuffer && srcVkObj->m_format != dstVkObj->m_format && !srcVk->m_isMutableFormat && !dstVk->m_isMutableFormat &&
+		texelSize != 0 && texelSize == VkFormatTexelSize(dstVkObj->m_format) &&
+		region.srcSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT && region.dstSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT;
+
+	// Inside a render pass, if neither src nor dst has been used in the current command buffer yet,
+	// record the image copy into the prologue command buffer so the active render pass stays open.
+	static const bool s_copyPrologue = PerfLog::Tunable("copy_prologue", 1) != 0;
+	const bool inPrologue = s_copyPrologue && !useCopyViaBuffer && m_state.activeRenderpassFBO &&
+		!srcVk->IsUsedInCurrentCommandBuffer() && !dstVk->IsUsedInCurrentCommandBuffer();
+	VkCommandBuffer mainCommandBuffer = m_state.currentCommandBuffer;
+	if (inPrologue)
+	{
+		VkCommandBuffer prologue = m_prologueCommandBuffers[m_commandBufferIndex];
+		if (!m_prologueBegun)
+		{
+			vkResetCommandBuffer(prologue, 0);
+			VkCommandBufferBeginInfo beginInfo{};
+			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+			vkBeginCommandBuffer(prologue, &beginInfo);
+			CmdQueueOrderBarrier(prologue, m_isMali);
+			m_prologueBegun = true;
+		}
+		m_state.currentCommandBuffer = prologue;
+		m_recordingPrologue = true;
+	}
+	else
+	{
+		draw_endRenderPass(PerfLog::RenderPassEnd::Copy); // vkCmdCopyImage must be called outside of a renderpass
+		srcVk->MarkUsedInCurrentCommandBuffer();
+		dstVk->MarkUsedInCurrentCommandBuffer();
+	}
+	srcVkObj->flagForCurrentCommandBuffer();
+	dstVkObj->flagForCurrentCommandBuffer();
+
 	// make sure all write operations to the src image have finished
 	barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL);
 	// make sure all read and write operations to the dst image have finished
@@ -5186,10 +5221,6 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	else
 		barrier_image<SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, VK_IMAGE_LAYOUT_GENERAL);
 
-	// copies between two non-mutable images of different formats go through a buffer: with framebuffer compression on
-	// both images the Adreno 650 driver fails command buffer submission (Xenoblade Chronicles X)
-	static const bool s_copyViaBuffer = PerfLog::Tunable("copy_via_buffer", 1) != 0;
-	const uint32 texelSize = VkFormatTexelSize(srcVkObj->m_format);
 	// diagnostics (perf/tuning.txt log_copies=1): every distinct kind of image copy, once
 	static const bool s_logCopies = PerfLog::Tunable("log_copies", 0) != 0;
 	if (s_logCopies)
@@ -5203,9 +5234,7 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 				region.extent.width, region.extent.height, region.extent.depth, src->Is3DTexture(), dst->Is3DTexture());
 	}
 	PassProfileBeginNamed(fmt::format("copy fmt {}->{} aspect {} {}x{}", (sint32)srcVkObj->m_format, (sint32)dstVkObj->m_format, (uint32)region.srcSubresource.aspectMask, region.extent.width, region.extent.height));
-	if (s_copyViaBuffer && srcVkObj->m_format != dstVkObj->m_format && !srcVk->m_isMutableFormat && !dstVk->m_isMutableFormat &&
-		texelSize != 0 && texelSize == VkFormatTexelSize(dstVkObj->m_format) &&
-		region.srcSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT && region.dstSubresource.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT)
+	if (useCopyViaBuffer)
 	{
 		const uint32 copySize = region.extent.width * region.extent.height * region.extent.depth * region.srcSubresource.layerCount * texelSize;
 		auto stagingResv = memoryManager->getStagingAllocator().AllocateBufferMemory(copySize, 16);
@@ -5242,6 +5271,12 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, region.dstSubresource, dstVk->GetDefaultLayout());
 	}
 	PassProfileEndPass();
+
+	if (inPrologue)
+	{
+		m_state.currentCommandBuffer = mainCommandBuffer;
+		m_recordingPrologue = false;
+	}
 }
 
 LatteTextureReadbackInfo* VulkanRenderer::texture_createReadback(LatteTextureView* textureView)
