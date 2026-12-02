@@ -1008,6 +1008,12 @@ bool PPCRecompilerImlGen_SUBF(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	return true;
 }
 
+static bool PPCRecompiler_CarryOpsEnabled()
+{
+	static const bool s_enabled = PerfLog::Tunable("jit_carry_ops", 1) != 0;
+	return s_enabled;
+}
+
 bool PPCRecompilerImlGen_SUBFE(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	// d = ~a + b + ca;
@@ -1016,10 +1022,17 @@ bool PPCRecompilerImlGen_SUBFE(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
-	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
-	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
-	ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, regB, regCa);
+	if (PPCRecompiler_CarryOpsEnabled())
+	{
+		ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_SUB_WITH_CARRY, regD, regB, regA, regCa);
+	}
+	else
+	{
+		IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+		ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, regB, regCa);
+	}
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -1032,10 +1045,17 @@ bool PPCRecompilerImlGen_SUBFZE(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	PPC_OPC_TEMPL_XO(opcode, rD, rA, rB);
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
-	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
-	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
-	ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, 0, regCa);
+	if (PPCRecompiler_CarryOpsEnabled())
+	{
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_SUB_FROM_IMM_WITH_CARRY, regD, regA, 0, regCa);
+	}
+	else
+	{
+		IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, 0, regCa);
+	}
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -1048,10 +1068,17 @@ bool PPCRecompilerImlGen_SUBFME(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	PPC_OPC_TEMPL_XO(opcode, rD, rA, rB);
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
-	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
-	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
-	ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, -1, regCa);
+	if (PPCRecompiler_CarryOpsEnabled())
+	{
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_SUB_FROM_IMM_WITH_CARRY, regD, regA, -1, regCa);
+	}
+	else
+	{
+		IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, -1, regCa);
+	}
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -1065,14 +1092,21 @@ bool PPCRecompilerImlGen_SUBFC(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
-	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
 	std::optional<PPCImlGen_OverflowCheck> overflow;
 	if (opcode & PPC_OPC_OE)
 		overflow.emplace(ppcImlGenContext, regA, regB, true);
-	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
-	ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCa, 1); // set input carry to simulate offset of 1
-	ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, regB, regCa);
+	if (PPCRecompiler_CarryOpsEnabled())
+	{
+		ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_SUB, regD, regB, regA, regCa);
+	}
+	else
+	{
+		IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+		ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCa, 1); // set input carry to simulate offset of 1
+		ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, regB, regCa);
+	}
 	if (overflow)
 		overflow->Finish(ppcImlGenContext, regD);
 	if ((opcode & PPC_OPC_RC))
@@ -1089,11 +1123,18 @@ bool PPCRecompilerImlGen_SUBFIC(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
-	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
-	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
-	// imm + 1 wraps for imm == -1, which drops the carry. pass the +1 as input carry instead
-	ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCa, 1);
-	ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, (sint32)imm, regCa);
+	if (PPCRecompiler_CarryOpsEnabled())
+	{
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_SUB_FROM_IMM, regD, regA, (sint32)imm, regCa);
+	}
+	else
+	{
+		IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+		// imm + 1 wraps for imm == -1, which drops the carry. pass the +1 as input carry instead
+		ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCa, 1);
+		ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, (sint32)imm, regCa);
+	}
 	return true;
 }
 
@@ -2171,6 +2212,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				ppcImlGenContext->hasFPUInstruction = true;
 				break;
 			case 2:
+			case 3: // ps_cmpo1 differs from ps_cmpu1 only in FPSCR quiet-NaN exception bits
 				if( !PPCRecompilerImlGen_PS_CMPU1(ppcImlGenContext, opcode) )
 					unsupportedInstructionFound = true;
 				ppcImlGenContext->hasFPUInstruction = true;

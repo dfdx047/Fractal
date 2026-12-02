@@ -16,6 +16,12 @@ const char* IMLDebug_GetOpcodeName(const IMLInstruction* iml)
 		return "ADD";
 	else if (op == IMLOperation::OP_ADD_WITH_CARRY)
 		return "ADC";
+	else if (op == IMLOperation::OP_SUB_WITH_CARRY)
+		return "SBC";
+	else if (op == IMLOperation::OP_SUB_FROM_IMM)
+		return "RSUB";
+	else if (op == IMLOperation::OP_SUB_FROM_IMM_WITH_CARRY)
+		return "RSBC";
 	else if (op == IMLOperation::OP_SUB)
 		return "SUB";
 	else if (op == IMLOperation::OP_OR)

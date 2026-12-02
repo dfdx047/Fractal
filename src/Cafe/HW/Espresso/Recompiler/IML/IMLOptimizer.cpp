@@ -1,6 +1,7 @@
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterInternal.h"
 #include "Cafe/HW/Espresso/Recompiler/IML/IML.h"
 #include "Cafe/HW/Espresso/Recompiler/IML/IMLInstruction.h"
+#include "Cafe/HW/Latte/Core/LattePerfLog.h"
 
 #include "../PPCRecompiler.h"
 #include "../PPCRecompilerIml.h"
@@ -701,6 +702,7 @@ void IMLOptimizer_OptimizeSinglePrecisionStores(ppcImlGenContext_t& ppcImlGenCon
 	// use single-precision conversion for stfs values already rounded to single precision
 	// only track the lower F64 lane; lfs may load denormals and NaNs
 	auto& segments = ppcImlGenContext.segmentList2;
+	static const bool s_dedupFrsp = PerfLog::Tunable("jit_dedup_frsp", 1) != 0;
 	bool hasStore = false;
 	bool hasProducer = false;
 	for (size_t i = 0; i < segments.size(); i++)
@@ -797,7 +799,24 @@ void IMLOptimizer_OptimizeSinglePrecisionStores(ppcImlGenContext_t& ppcImlGenCon
 			if ((inst.type == IMLType::FPR_STORE || inst.type == IMLType::FPR_STORE_INDEXED) &&
 				inst.op_storeLoad.mode == PPCREC_FPR_ST_MODE_SINGLE && !inst.op_storeLoad.flags2.notExpanded &&
 				IMLIsSinglePrecisionRegister(singlePrecisionRegisters, inst.op_storeLoad.registerData))
+			{
 				inst.op_storeLoad.mode = PPCREC_FPR_ST_MODE_SINGLE_FTZ;
+			}
+			else if (s_dedupFrsp && inst.type == IMLType::FPR_R &&
+				inst.operation == IMLOperation::OP_FPR_ROUND_TO_SINGLE_PRECISION_BOTTOM &&
+				IMLIsSinglePrecisionRegister(singlePrecisionRegisters, inst.op_fpr_r.regR))
+			{
+				inst.make_no_op();
+			}
+			else if (s_dedupFrsp && inst.type == IMLType::FPR_R_R &&
+				inst.operation == IMLOperation::OP_FPR_ROUND_TO_SINGLE_PRECISION_BOTTOM &&
+				IMLIsSinglePrecisionRegister(singlePrecisionRegisters, inst.op_fpr_r_r.regA))
+			{
+				if (inst.op_fpr_r_r.regR == inst.op_fpr_r_r.regA)
+					inst.make_no_op();
+				else
+					inst.operation = IMLOperation::OP_FPR_ASSIGN;
+			}
 			IMLUpdateSinglePrecisionRegisters(inst, singlePrecisionRegisters);
 		}
 	}

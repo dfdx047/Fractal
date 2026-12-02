@@ -93,9 +93,11 @@ void IMLInstruction::CheckRegisterUsage(IMLUsedRegisters* registersUsed) const
 		switch (operation)
 		{
 		case IMLOperation::OP_ADD_WITH_CARRY:
+		case IMLOperation::OP_SUB_FROM_IMM_WITH_CARRY:
 			registersUsed->readGPR2 = op_r_r_s32_carry.regCarry;
 			break;
 		case IMLOperation::OP_ADD:
+		case IMLOperation::OP_SUB_FROM_IMM:
 			break;
 		default:
 			cemu_assert_unimplemented();
@@ -123,9 +125,11 @@ void IMLInstruction::CheckRegisterUsage(IMLUsedRegisters* registersUsed) const
 		switch (operation)
 		{
 		case IMLOperation::OP_ADD_WITH_CARRY:
+		case IMLOperation::OP_SUB_WITH_CARRY:
 			registersUsed->readGPR3 = op_r_r_r_carry.regCarry;
 			break;
 		case IMLOperation::OP_ADD:
+		case IMLOperation::OP_SUB:
 			break;
 		default:
 			cemu_assert_unimplemented();

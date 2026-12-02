@@ -205,9 +205,9 @@ struct AArch64GenContext_t : CodeGenerator
 	void name_r(IMLInstruction* imlInstruction);
 	bool r_s32(IMLInstruction* imlInstruction);
 	bool r_r(IMLInstruction* imlInstruction);
-	bool r_r_s32(IMLInstruction* imlInstruction);
+	bool r_r_s32(IMLInstruction* imlInstruction, const IMLInstruction* nextInstruction = nullptr);
 	bool r_r_s32_carry(IMLInstruction* imlInstruction);
-	bool r_r_r(IMLInstruction* imlInstruction);
+	bool r_r_r(IMLInstruction* imlInstruction, const IMLInstruction* nextInstruction = nullptr);
 	bool r_r_r_carry(IMLInstruction* imlInstruction);
 	void compare(IMLInstruction* imlInstruction);
 	void compare_s32(IMLInstruction* imlInstruction);
@@ -234,7 +234,18 @@ struct AArch64GenContext_t : CodeGenerator
 		uint32 a, b;
 		sint32 imm;
 		bool isImm;
+		bool signedZeroOnly = false; // NZCV came from ands/bics (N,Z,V=0 match cmp #0, but C=0 instead of 1)
 	} m_lastCmp;
+
+	static bool nextIsSignedZeroCompare(const IMLInstruction* next, IMLReg regR)
+	{
+		if (!next || next->type != IMLType::COMPARE_S32)
+			return false;
+		if (next->op_compare_s32.regA != regR || next->op_compare_s32.immS32 != 0)
+			return false;
+		const IMLCondition c = next->op_compare_s32.cond;
+		return c == IMLCondition::EQ || c == IMLCondition::NEQ || c == IMLCondition::SIGNED_LT || c == IMLCondition::SIGNED_GT;
+	}
 	struct
 	{
 		size_t end = SIZE_MAX;
@@ -899,13 +910,14 @@ bool AArch64GenContext_t::r_s32(IMLInstruction* imlInstruction)
 	return true;
 }
 
-bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
+bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction, const IMLInstruction* nextInstruction)
 {
 	WReg regR = gpReg<WReg>(imlInstruction->op_r_r_s32.regR);
 	WReg regA = gpReg<WReg>(imlInstruction->op_r_r_s32.regA);
 	sint32 immS32 = imlInstruction->op_r_r_s32.immS32;
 
 	static const bool s_jitBitImm = PerfLog::Tunable("jit_bit_imm", 1) != 0;
+	static const bool s_jitAndsFlags = PerfLog::Tunable("jit_ands_flags", 1) != 0;
 	if (imlInstruction->operation == IMLOperation::OP_ADD)
 	{
 		addImm32(regR, regA, immS32, TEMP_GPR1.WReg);
@@ -924,6 +936,12 @@ bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
 			{
 				if (regR.getIdx() != regA.getIdx())
 					mov(regR, regA);
+			}
+			else if (s_jitAndsFlags && nextIsSignedZeroCompare(nextInstruction, imlInstruction->op_r_r_s32.regR))
+			{
+				ands_imm(regR, regA, (uint32)immS32, TEMP_GPR1.WReg);
+				m_flagsBoolCount = 0;
+				m_lastCmp = {getSize(), regR.getIdx(), 0, 0, true, true};
 			}
 			else
 				and_imm(regR, regA, (uint32)immS32, TEMP_GPR1.WReg);
@@ -1033,16 +1051,64 @@ bool AArch64GenContext_t::r_r_s32_carry(IMLInstruction* imlInstruction)
 	WReg regCarry = gpReg<WReg>(imlInstruction->op_r_r_s32_carry.regCarry);
 
 	sint32 immS32 = imlInstruction->op_r_r_s32_carry.immS32;
+	static const bool s_jitCarryOps = PerfLog::Tunable("jit_carry_ops", 1) != 0;
 	if (imlInstruction->operation == IMLOperation::OP_ADD)
 	{
-		adds_imm(regR, regA, immS32, TEMP_GPR1.WReg);
+		if (s_jitCarryOps && immS32 < 0 && fitsAddSubImm(0u - (uint32)immS32))
+		{
+			// For k in [1..4095] (or k << 12), a + (2^32 - k) carries iff (uint32)a >= k, identical to subs a, #k
+			uint32 k = 0u - (uint32)immS32;
+			subs(regR, regA, k < 0x1000 ? k : (k >> 12), k < 0x1000 ? 0 : 12);
+		}
+		else
+		{
+			adds_imm(regR, regA, immS32, TEMP_GPR1.WReg);
+		}
 		cset(regCarry, Cond::CS);
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_ADD_WITH_CARRY)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		cmp(regCarry, 1);
-		adcs(regR, regA, TEMP_GPR1.WReg);
+		if (s_jitCarryOps && immS32 == 0)
+		{
+			cmp(regCarry, 1);
+			adcs(regR, regA, wzr);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			cmp(regCarry, 1);
+			adcs(regR, regA, TEMP_GPR1.WReg);
+		}
+		cset(regCarry, Cond::CS);
+	}
+	else if (imlInstruction->operation == IMLOperation::OP_SUB_FROM_IMM)
+	{
+		// imm - regA = imm + ~regA + 1, carry = ((uint32)imm >= (uint32)regA)
+		if (immS32 == 0)
+		{
+			negs(regR, regA);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			subs(regR, TEMP_GPR1.WReg, regA);
+		}
+		cset(regCarry, Cond::CS);
+	}
+	else if (imlInstruction->operation == IMLOperation::OP_SUB_FROM_IMM_WITH_CARRY)
+	{
+		// imm + ~regA + regCarry
+		if (immS32 == 0)
+		{
+			cmp(regCarry, 1);
+			sbcs(regR, wzr, regA);
+		}
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			cmp(regCarry, 1);
+			sbcs(regR, TEMP_GPR1.WReg, regA);
+		}
 		cset(regCarry, Cond::CS);
 	}
 	else
@@ -1054,12 +1120,14 @@ bool AArch64GenContext_t::r_r_s32_carry(IMLInstruction* imlInstruction)
 	return true;
 }
 
-bool AArch64GenContext_t::r_r_r(IMLInstruction* imlInstruction)
+bool AArch64GenContext_t::r_r_r(IMLInstruction* imlInstruction, const IMLInstruction* nextInstruction)
 {
 	WReg regResult = gpReg<WReg>(imlInstruction->op_r_r_r.regR);
 	XReg reg64Result = aliasAs<XReg>(regResult);
 	WReg regOperand1 = gpReg<WReg>(imlInstruction->op_r_r_r.regA);
 	WReg regOperand2 = gpReg<WReg>(imlInstruction->op_r_r_r.regB);
+	static const bool s_jitAndsFlags = PerfLog::Tunable("jit_ands_flags", 1) != 0;
+	static const bool s_jitDivCold = PerfLog::Tunable("jit_div_cold", 1) != 0;
 
 	if (imlInstruction->operation == IMLOperation::OP_ADD)
 	{
@@ -1075,7 +1143,16 @@ bool AArch64GenContext_t::r_r_r(IMLInstruction* imlInstruction)
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_AND)
 	{
-		and_(regResult, regOperand1, regOperand2);
+		if (s_jitAndsFlags && nextIsSignedZeroCompare(nextInstruction, imlInstruction->op_r_r_r.regR))
+		{
+			ands(regResult, regOperand1, regOperand2);
+			m_flagsBoolCount = 0;
+			m_lastCmp = {getSize(), regResult.getIdx(), 0, 0, true, true};
+		}
+		else
+		{
+			and_(regResult, regOperand1, regOperand2);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_XOR)
 	{
@@ -1083,7 +1160,16 @@ bool AArch64GenContext_t::r_r_r(IMLInstruction* imlInstruction)
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_ANDC)
 	{
-		bic(regResult, regOperand1, regOperand2);
+		if (s_jitAndsFlags && nextIsSignedZeroCompare(nextInstruction, imlInstruction->op_r_r_r.regR))
+		{
+			bics(regResult, regOperand1, regOperand2);
+			m_flagsBoolCount = 0;
+			m_lastCmp = {getSize(), regResult.getIdx(), 0, 0, true, true};
+		}
+		else
+		{
+			bic(regResult, regOperand1, regOperand2);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_ORC)
 	{
@@ -1129,25 +1215,53 @@ bool AArch64GenContext_t::r_r_r(IMLInstruction* imlInstruction)
 	else if (imlInstruction->operation == IMLOperation::OP_DIVIDE_SIGNED)
 	{
 		// sdiv returns 0 for a zero divisor and 0x80000000 on overflow, divw gives the dividend sign and -1
-		Label divisorZero;
-		Label overflow;
-		Label divide;
-		Label done;
-		cbz(regOperand2, divisorZero);
-		cmn(regOperand2, 1);
-		bne(divide);
-		mov(TEMP_GPR1.WReg, 0x80000000);
-		cmp(regOperand1, TEMP_GPR1.WReg);
-		beq(overflow);
-		L(divide);
-		sdiv(regResult, regOperand1, regOperand2);
-		b(done);
-		L(divisorZero);
-		asr(regResult, regOperand1, 31);
-		b(done);
-		L(overflow);
-		mov(regResult, 0xFFFFFFFF);
-		L(done);
+		if (s_jitDivCold)
+		{
+			Label divisorZero;
+			Label checkOverflow;
+			Label divide;
+			Label done;
+			cbz(regOperand2, divisorZero);
+			cmn(regOperand2, 1);
+			beq(checkOverflow);
+			L(divide);
+			sdiv(regResult, regOperand1, regOperand2);
+			L(done);
+			addColdCode([this, divisorZero, checkOverflow, divide, done, regResult, regOperand1]() mutable
+			{
+				L(divisorZero);
+				asr(regResult, regOperand1, 31);
+				b(done);
+				L(checkOverflow);
+				mov(TEMP_GPR1.WReg, 0x80000000);
+				cmp(regOperand1, TEMP_GPR1.WReg);
+				bne(divide);
+				mov(regResult, 0xFFFFFFFF);
+				b(done);
+			});
+		}
+		else
+		{
+			Label divisorZero;
+			Label overflow;
+			Label divide;
+			Label done;
+			cbz(regOperand2, divisorZero);
+			cmn(regOperand2, 1);
+			bne(divide);
+			mov(TEMP_GPR1.WReg, 0x80000000);
+			cmp(regOperand1, TEMP_GPR1.WReg);
+			beq(overflow);
+			L(divide);
+			sdiv(regResult, regOperand1, regOperand2);
+			b(done);
+			L(divisorZero);
+			asr(regResult, regOperand1, 31);
+			b(done);
+			L(overflow);
+			mov(regResult, 0xFFFFFFFF);
+			L(done);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_DIVIDE_UNSIGNED)
 	{
@@ -1187,6 +1301,17 @@ bool AArch64GenContext_t::r_r_r_carry(IMLInstruction* imlInstruction)
 	{
 		cmp(regCarry, 1);
 		adcs(regR, regA, regB);
+		cset(regCarry, Cond::CS);
+	}
+	else if (imlInstruction->operation == IMLOperation::OP_SUB)
+	{
+		subs(regR, regA, regB);
+		cset(regCarry, Cond::CS);
+	}
+	else if (imlInstruction->operation == IMLOperation::OP_SUB_WITH_CARRY)
+	{
+		cmp(regCarry, 1);
+		sbcs(regR, regA, regB);
 		cset(regCarry, Cond::CS);
 	}
 	else
@@ -1236,7 +1361,7 @@ void AArch64GenContext_t::compare(IMLInstruction* imlInstruction)
 	cset(regR, cond);
 	flagsBoolSet(regR.getIdx(), cond, flagsReused);
 	if (regR.getIdx() != regA.getIdx() && regR.getIdx() != regB.getIdx())
-		m_lastCmp = {getSize(), regA.getIdx(), regB.getIdx(), 0, false};
+		m_lastCmp = {getSize(), regA.getIdx(), regB.getIdx(), 0, false, false};
 	else
 		m_lastCmp.end = SIZE_MAX;
 	m_lastFprCmp.end = SIZE_MAX;
@@ -1248,13 +1373,15 @@ void AArch64GenContext_t::compare_s32(IMLInstruction* imlInstruction)
 	WReg regA = gpReg<WReg>(imlInstruction->op_compare.regA);
 	sint32 imm = imlInstruction->op_compare_s32.immS32;
 	auto cond = ImlCondToArm64Cond(imlInstruction->op_compare.cond);
-	bool flagsReused = m_lastCmp.end == getSize() && m_lastCmp.isImm && m_lastCmp.a == regA.getIdx() && m_lastCmp.imm == imm;
+	bool flagsReused = m_lastCmp.end == getSize() && m_lastCmp.isImm && m_lastCmp.a == regA.getIdx() && m_lastCmp.imm == imm &&
+		(!m_lastCmp.signedZeroOnly || (cond != Cond::HI && cond != Cond::LO));
+	const bool signedZeroOnly = flagsReused && m_lastCmp.signedZeroOnly;
 	if (!flagsReused)
 		cmpImm32(regA, imm, TEMP_GPR1.WReg);
 	cset(regR, cond);
 	flagsBoolSet(regR.getIdx(), cond, flagsReused);
 	if (regR.getIdx() != regA.getIdx())
-		m_lastCmp = {getSize(), regA.getIdx(), 0, imm, true};
+		m_lastCmp = {getSize(), regA.getIdx(), 0, imm, true, signedZeroOnly};
 	else
 		m_lastCmp.end = SIZE_MAX;
 	m_lastFprCmp.end = SIZE_MAX;
@@ -2055,7 +2182,8 @@ static bool PPCRecompiler_generateAArch64CodeWithJumpSlots(struct PPCRecFunction
 			}
 			else if (imlInstruction->type == IMLType::R_R_S32)
 			{
-				if (!aarch64GenContext.r_r_s32(imlInstruction))
+				const IMLInstruction* nextInst = (i + 1 < segIt->imlList.size()) ? (segIt->imlList.data() + i + 1) : nullptr;
+				if (!aarch64GenContext.r_r_s32(imlInstruction, nextInst))
 					codeGenerationFailed = true;
 			}
 			else if (imlInstruction->type == IMLType::R_R_S32_CARRY)
@@ -2065,7 +2193,8 @@ static bool PPCRecompiler_generateAArch64CodeWithJumpSlots(struct PPCRecFunction
 			}
 			else if (imlInstruction->type == IMLType::R_R_R)
 			{
-				if (!aarch64GenContext.r_r_r(imlInstruction))
+				const IMLInstruction* nextInst = (i + 1 < segIt->imlList.size()) ? (segIt->imlList.data() + i + 1) : nullptr;
+				if (!aarch64GenContext.r_r_r(imlInstruction, nextInst))
 					codeGenerationFailed = true;
 			}
 			else if (imlInstruction->type == IMLType::R_R_R_CARRY)

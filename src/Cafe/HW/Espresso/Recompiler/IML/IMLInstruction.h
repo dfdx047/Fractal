@@ -170,8 +170,11 @@ enum class IMLOperation : uint8
 	OP_ASSIGN_S16_TO_S32,
 	OP_ASSIGN_S8_TO_S32,
 
-	// R_R_R_carry
+	// R_R_R_carry / R_R_S32_carry
 	OP_ADD_WITH_CARRY, // similar to ADD but also adds carry bit (0 or 1)
+	OP_SUB_WITH_CARRY, // regA + ~regB + regCarry
+	OP_SUB_FROM_IMM, // imm - regA (with carry out)
+	OP_SUB_FROM_IMM_WITH_CARRY, // imm + ~regA + regCarry
 
 	// X86 extension
 	OP_X86_CMP, // R_R and R_S32

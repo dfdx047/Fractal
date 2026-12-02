@@ -2027,10 +2027,12 @@ bool PPCRecompilerImlGen_PS_MERGE11(ppcImlGenContext_t* ppcImlGenContext, uint32
 	return true;
 }
 
+bool PPCRecompilerImlGen_PS_CMPU0(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode);
+
+// ps_cmpo0 differs from ps_cmpu0 only in FPSCR quiet-NaN exception bits, which ps_cmpu0 doesn't model either
 bool PPCRecompilerImlGen_PS_CMPO0(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
-	// Not implemented
-	return false;
+	return PPCRecompilerImlGen_PS_CMPU0(ppcImlGenContext, opcode);
 }
 
 bool PPCRecompilerImlGen_PS_CMPU0(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
