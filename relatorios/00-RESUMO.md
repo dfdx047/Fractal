@@ -1,9 +1,9 @@
 # Resumo da Run Autônoma do Fractal
 
 - **Início da run:** Terça-feira, 01/12/2026, 08:14 WET (Lisboa / UTC+0)
-- **Última atualização:** Quarta-feira, 02/12/2026, 06:16 WET
+- **Última atualização:** Quarta-feira, 02/12/2026, 08:03 WET
 - **Prazo final:** Sexta-feira, 04/12/2026, 19:00 WET (Lisboa / UTC+0)
-- **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `a755e579` (40 commits à frente de `origin/main` `37c0fd8d`)
+- **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `fabeb6df` (45 commits à frente de `origin/main` `37c0fd8d`)
 - **Linha de base publicada:** `v0.2-beta` (`4fef8fde`, `versionCode=4`), salva em `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`
 - **Cemu oficial de referência:** clonado em `/home/dfdx047/AndroidStudioProjects/Fractal-trabalho/referencia/cemu-upstream`
 
@@ -35,23 +35,23 @@
 - **Portes upstream Cemu do Dia 2 (`14a1e5f9`, `c818bc72`, `f3b3756c`)**: `snd_core` DRC null-check + `AX_DEV_RMT` aux callbacks (`87f57ff`), readback Vulkan `BC1` + loop linear genérico por `bpp` (`0874f32`), e workarounds de *Tekken Tag Tournament 2* (`3dc87ed`).
 - **Launcher vertical e 1:1** ([launcher-vertical.md](launcher-vertical.md)) — **100% VALIDADO NOS 4 FORMATOS DE TELA** (`2394fa9a`): Mi A3 (`720×1560`), RG Cube (`720×720` 1:1), POCO X6 Pro (`1220×2712`) e AYN Odin 3 (`1920×1080`).
 
-### 3. Ganhos Reais de Desempenho (`v0.2-beta` -> `v0.3-dev` `a755e579`)
+### 3. Ganhos Reais de Desempenho (`v0.2-beta` -> `v0.3-dev` `fabeb6df`)
 - **POCO X6 Pro (Mali-G615 MC6, System `r44p1`):**
-  - *Breath of the Wild* (`540p`): `14,6 -> 27,0 -> 27,8 FPS` (**+90,4%** avg com `cc877c66`, GPU `95,6% -> 90,1%`, `rpe_buffer_upload -48,9%`, **-90,9%** stutters >50 ms `789 -> 72`). *(Reteste com a pilha completa até `a755e579` — incluindo `copy_via_buffer=0` Mali, `a3d54fca`, `515328ab`, JIT ARM64 `-327k` insns, CRC32C e zero-copy — aguardando o usuário sair do `xenolith` no POCO.)*
+  - *Breath of the Wild* (`540p`): `14,6 -> 27,0 -> 27,8 FPS` (**+90,4%** avg com `cc877c66`, GPU `95,6% -> 90,1%`, `rpe_buffer_upload -48,9%`, **-90,9%** stutters >50 ms `789 -> 72`). *(Reteste com a pilha completa até `fabeb6df` — incluindo `copy_via_buffer=0` Mali, `a3d54fca`, `515328ab`, JIT ARM64 `-372k` insns, CRC32C, zero-copy, dedup de DS, MRU de buffer cache e buckets potência de 2 — aguardando o usuário sair do `xenolith` no POCO.)*
   - *Bayonetta 2* (`720p`): `40,8 -> 53,8 FPS` (**+31,9%** avg, **+51,2%** 1% low, **-87,8%** stutters >50 ms `90 -> 11`).
   - *NFS Most Wanted U v32* (`1600x900` + BloomFix): `25,9 -> 28,9 FPS` (**+11,6%** avg, **-74,6%** stutters >50 ms `236 -> 60`).
   - **Varredura multi-engine AAA na `0d665ab9` (System Mali `r44p1`, 10 jogos / 9 engines):** *Batman: Arkham City* (**`56,5 FPS`**), *Call of Duty: Black Ops II* (**`46,3 FPS`**), *FIFA Soccer 13* (**`45,3 FPS`** / `60 FPS` em campo, gramado verde íntegro), *ZombiU* (**`30,1 FPS`**, `0` >50 ms), *Resident Evil Revelations* (**`29,9 FPS`**), *Deus Ex: Human Revolution DC* (**`29,9 FPS`**), *LEGO Batman 3* (**`29,6 FPS`**, `3.885` shaders), *Darksiders Warmastered* (**`28,7 FPS`** / `30 FPS` em combate) e *CoD: Ghosts* (boot **`60,1 FPS`**, `0` >50 ms) validados sem regressões visuais ou crashes. (*Splinter Cell Blacklist* completou `301s` a `29,5 FPS` na rodada #2 após crash intermitente de heap do guest na #1; *Binding of Isaac* rodou a `56,1 FPS` com piso FBO parcial em ambos Adreno e Mali — ambos documentados em [bugs-pendentes.md](bugs-pendentes.md).)
 - **AYN Odin 3 (Adreno 830, `Turnip Gen8 V39-patched`) — zero regressão em não-Mali + grande economia energética:**
-  - *Breath of the Wild* (`1080p` + `FPS++`): `54,56` (`v0.2-beta`) -> `58,15` (Dia 1) -> **`60,0 FPS` cravados** (`a755e579`, **+10,0%** vs `v0.2-beta`, `1% low` até `49,4`, pior quadro `38 -> 26–34 ms`, `0` quadros >50 ms; `rpe_buffer_upload -71,0%`, `copies_via_buffer -33,4%`; **327.423 instruções ARM64 / -1,31 MB** removidas do JIT em *BotW* + hashing ARMv8 CRC32C zero-copy).
+  - *Breath of the Wild* (`1080p` + `FPS++`): `54,56` (`v0.2-beta`) -> `58,15` (Dia 1) -> **`60,0 FPS` cravados** (`fabeb6df`, **+10,0%** vs `v0.2-beta`, `1% low` até `49,4`, pior quadro `38 -> 26–34 ms`, `0` quadros >50 ms; `rpe_buffer_upload -71,0%`, `copies_via_buffer -33,4%`; `LatteThread / 100k draws` reduziu `-3,6%` com `9fcfd316` e mais `-0,9%` com `f1fe8d03`, chegando a **`57,06%`** a `202,5k draws/s` em `fabeb6df`; **372.523 instruções ARM64 / -1,49 MB** removidas do JIT em *BotW* + hashing ARMv8 CRC32C zero-copy).
   - **Modo `Save battery` em SoCs all-big (`2fca1f61`):** mantém threads do emulador fora dos núcleos prime (`0x3f`, 6× 3,53 GHz no Snapdragon 8 Elite) quando `Save battery` está ativo — em *BotW* `1080p`, **reduz consumo total de `13,98 W -> 11,05–11,78 W` (`-15,7%` a `-21,0%` / `-2,2 a -2,9 W`)**, **sobe o `1% low` de `48,0 -> 54,1–54,2 FPS` (`+12,9%`)**, **mantém `60,0 FPS` cravados** e **reduz a temperatura da carcaça de `51,2 °C (pico 53 °C)` para `48,8 °C (pico 50 °C)`**!
 - **Anbernic RG Cube (Mali-G57 MC4, System `r40p0`):**
-  - *Darksiders II* (vale inicial): `10,36` (`v0.2`) -> `12,89` (Dia 1) -> `14,8` (`7edd9b16`) -> `14,87` (`94d0edab`) -> **novo recorde `15,1 FPS`** (`a755e579`, **+45,8%** vs `v0.2-beta`, `66,2 ms`, CPU caiu `188% -> 174%`, `-144k` instruções JIT).
-  - *Injustice: Gods Among Us* (combate real Batman vs Coringa): `36,33` (`v0.2`) -> `35,67` (Dia 1) -> `38,0` (`cc877c66`) -> **`36,7–41,0 FPS`** (`1% low 26,0–31,4`, `0` quadros >50 ms em `466c05de`, `rpe_buffer_upload -79,4%`, `-4,9%` `LatteThread`/draw).
-  - *The Amazing Spider-Man 2* (rua noturna controlada `asm2_v03_fixed`): `14,61 -> 16,00–16,47 FPS` (**+12,7%** vs `v0.2-beta`, `-77 MB` RAM, visual 100% limpo em `7edd9b16`).
+  - *Darksiders II* (vale inicial): `10,36` (`v0.2`) -> `12,89` (Dia 1) -> `14,8` (`7edd9b16`) -> `15,1` (`a755e579`, **+45,8%** vs `v0.2-beta`, `66,2 ms`, pico `17 FPS` no vale nevado), com **`PPCRecompiler` caindo de `35% -> 23%`** e **menor CPU total já registrado (`167%`)** em `7eb86634` (`-201k` instruções JIT acumuladas, `0` fallbacks para o interpretador em `jitfail.txt`).
+  - *Injustice: Gods Among Us* (combate real Batman vs Coringa): `36,33` (`v0.2`) -> `35,67` (Dia 1) -> `38,0` (`cc877c66`) -> **`37,8–41,0 FPS`** (`1% low 23,9–31,4`, `0` quadros >50 ms, pior `47 ms`, pico `42 FPS` no combate em `f1fe8d03`, `rpe_buffer_upload -79,4%`, `-4,9%` `LatteThread`/draw).
+  - *The Amazing Spider-Man 2* (rua noturna controlada `asm2_v03_fixed`): `14,61 -> 16,00–16,47 FPS` (**+12,7%** vs `v0.2-beta`, `-77 MB` RAM, visual 100% limpo).
   - *The Amazing Spider-Man* (`2fca1f61`): completou todos os `618s` sem freeze (`20,7 FPS`, afinidade big.LITTLE preservada em `0xf0`).
   - Com Graphic Packs `640x360` no viewport 1:1 (`720×405`): *Yoshi's Woolly World* (`60,02 FPS`), *SM3DW* (`59,88 FPS`), *Captain Toad* (`59,73 FPS`) e *Kirby* (`59,33 FPS`) cravam 60 FPS; *MK8* salta para `53,29 FPS` (`+80,5%`); *WWHD* corrige a tela vermelha do Mali `r40p0` usando `PanVK-FristOneRR v3.7.0` (`21,58 FPS`, `+80,0%` vs Mali nativo).
 - **Xiaomi Mi A3 (Snapdragon 665 / Adreno 610 / 4 GB RAM):**
-  - Sweet spot encontrado com **Turnip Purple T30** + Graphic Packs `320x180` / `640x360`: *Shovel Knight* crava **`59,8–60,00 FPS`** (`180p`, `16,7 ms`, `52%` GPU em `a755e579`) / **`48,96 FPS`** (`360p`), *SUPER MARIO 3D WORLD* atingiu **`17,4 FPS`** (`1% low 12,0`, `LatteThread 14% -> 13%`, `-16.919` instruções JIT), *DuckTales Remastered* salta **`4,3×`** (`11,78 -> 50,66 FPS` em `180p` / `36,99 FPS` em `360p`), e *Shakedown: Hawaii* roda nativo a **`48,48 FPS`** usando apenas `491 MB` de RAM.
+  - Sweet spot encontrado com **Turnip Purple T30** + Graphic Packs `320x180` / `640x360`: *Shovel Knight* crava **`59,8–60,00 FPS`** (`180p`, `16,7 ms`, `52%` GPU) / **`48,96 FPS`** (`360p`), *SUPER MARIO 3D WORLD* manteve **`17,3–17,4 FPS`** (`1% low 12,0`, `LatteThread 14% -> 13,38%`, CPU `127%`, **`0` fallbacks em `jitfail.txt`**, `-23.629` instruções JIT acumuladas), *DuckTales Remastered* salta **`4,3×`** (`11,78 -> 50,66 FPS` em `180p` / `36,99 FPS` em `360p`), e *Shakedown: Hawaii* roda nativo a **`48,48 FPS`** usando apenas `491 MB` de RAM.
 
 ---
 

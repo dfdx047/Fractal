@@ -9,7 +9,7 @@
 - **Android:** Android 13 (SDK 33, `arm64-v8a`)
 - **Tela:** **`720×720` (quadrada 1:1, `540×540 dp`; viewport 16:9 = `720×405 px`)**
 - **Armazenamento livre:** `13 GB` interno
-- **Versoes testadas:** `v0.2-beta` (`4fef8fde`, baseline) e `v0.3-dev` (`54d79339`, branch `run/2026-12-01`)
+- **Versoes testadas:** `v0.2-beta` (`4fef8fde`, baseline) e `v0.3-dev` (`54d79339` Dia 1 -> `fabeb6df` Dia 2, branch `run/2026-12-01`)
 - **Drivers instalados e testados:**
   - Driver nativo Mali (`r40p0`) — **RECOMENDADO para desempenho** (+57% vs PanVK em combate 3D)
   - `PanVK-FristOneRR-V.3.7.0` (Mesa 27.0.0-devel) — funciona com visual limpo, porem `-36,3%` FPS em *Injustice*; em teste para compatibilidade visual (*Wind Waker HD*)
@@ -28,12 +28,12 @@
 
 ## Comparacao Direta `v0.2-beta` vs `v0.3-dev` (Gameplay Real Identica, Mali System `r40p0`)
 
-| Jogo | Cena / Janela (identicas) | `v0.2-beta` FPS | `v0.3` Dia 1 (`54d79339`) | `v0.3` Dia 2 (`466c05de`+`directcopy`) | Delta vs `v0.2` | `1% low` (Dia 2) |
+| Jogo | Cena / Janela (identicas) | `v0.2-beta` FPS | `v0.3` Dia 1 (`54d79339`) | `v0.3` Dia 2 (`a755e579`..`fabeb6df`) | Delta vs `v0.2` | `1% low` (Dia 2) |
 |---|---|---:|---:|---:|---:|---:|
-| **Darksiders II** | Vale inicial (`285–355s` gameplay real) | 10,36 | 12,89 | **15,1** *(CPU `174%`, `66,2 ms`)* | **+45,8%** | **12,6** *(pior `112 ms`)* |
+| **Darksiders II** | Vale inicial (`285–355s` gameplay real) | 10,36 | 12,89 | **14,8–15,1** *(CPU min **`167%`**, `PPCRecompiler 35%->23%`, `0` jitfail, picos `17 FPS`)* | **+42,9% a +45,8%** | **12,4–13,4** |
 | **Darksiders II** | Save recarregado no desfiladeiro (`95–155s`, `KEEP_SAVE=1`) | 11,56 | **12,52** | — | **+8,3%** | 10,92 (+10,0%) |
 | **The Amazing Spider-Man 2** | Rua noturna controlada (`450–590s`, sem pausa) | 14,61 | 16,26 | **16,47** *(em `05e3c98b`, `-77 MB` RAM)* | **+12,7%** | **14,84** |
-| **Injustice: Gods Among Us** | Combate Batman vs Joker (`150–205s`, `inj_fight_gp`) | 36,33 | 35,67 | **36,7–41,0** *(`0` >50 ms em `466c05de`, `rpe_buf -79,4%`)* | **+1,0% a +12,9%** | **26,0–31,4** |
+| **Injustice: Gods Among Us** | Combate Batman vs Joker (`150–205s`, `inj_fight_gp` / `t42`) | 36,33 | 35,67 | **37,8–41,0** *(`0` >50 ms, pior `47 ms`, pico `42 FPS` em `f1fe8d03`, `rpe_buf -79,4%`)* | **+4,0% a +12,9%** | **23,9–31,4** |
 
 ---
 

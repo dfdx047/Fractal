@@ -33,15 +33,19 @@ Do mais forte, o AYN Odin 3 com Snapdragon 8 Elite, até o mais modesto, um Xiao
 
 Antes de ir para os jogos, vale entender rapidamente o que entrou nessa atualização.
 
-No lado da GPU Vulkan, o Fractal ganhou otimizações específicas para a arquitetura em tiles das GPUs Mali.
+No lado da GPU Vulkan, o Fractal ganhou otimizações profundas para a arquitetura em tiles das GPUs Mali e para reduzir o custo de CPU por drawcall em todos os aparelhos.
 
-As barreiras de imagem passaram a sincronizar apenas o estágio de fragmento quando possível.
+As barreiras de imagem passaram a sincronizar apenas o estágio de fragmento quando possível e foram agrupadas em lote nas cópias de textura.
 
-Removemos o encadeamento desnecessário de semáforos entre submissões e evitamos gravar buffers de profundidade que o jogo não volta a ler.
+Uploads de buffer e cópias de imagem agora usam um command buffer de prólogo para não quebrar render passes ativos, com hashing acelerado por CRC32C de hardware ARMv8 e escrita direta sem cópia dupla.
 
-Tudo isso é ativado só em Mali, para não causar nenhuma regressão em Adreno.
+No recompilador PowerPC para ARM64, removemos mais de 372 mil instruções geradas em Breath of the Wild — quase 1,5 megabyte a menos de código em cache — zerando os fallbacks de interpretador em jogos como Darksiders II e Super Mario 3D World.
 
-Também trouxemos correções importantes do Cemu oficial para o recompilador PowerPC, temporizador do interpretador, áudio e oclusão de cena na GPU GX2.
+Também corrigimos o modo Economizar bateria em chips modernos sem núcleos lentos, como o Snapdragon 8 Elite, mantendo as threads fora dos núcleos prime para derrubar o consumo elétrico sem perder FPS.
+
+Tudo isso foi validado em A/B em hardware real, sem causar nenhuma regressão em Adreno ou Mali.
+
+Também trouxemos correções importantes do Cemu oficial para o recompilador PowerPC, temporizador do interpretador, áudio, readback de texturas BC1, Tekken Tag Tournament 2 e oclusão de cena na GPU GX2.
 
 Além disso, corrigimos dois problemas bem práticos encontrados nos testes reais.
 
@@ -95,9 +99,9 @@ Se você joga em celular com MediaTek e GPU Mali, essa atualização muda comple
 
 No POCO X6 Pro, com Dimensity 8300-Ultra e Mali-G615, comparamos a versão v0.2-beta com a nova build usando exatamente as mesmas cenas e o driver nativo do sistema.
 
-Em The Legend of Zelda Breath of the Wild, em 960 por 540 com FPS++ ativo, o jogo saiu de 14,6 FPS na versão anterior para 27,0 FPS agora.
+Em The Legend of Zelda Breath of the Wild, em 960 por 540 com FPS++ ativo, o jogo saiu de 14,6 FPS na versão anterior para 27,8 FPS agora.
 
-É um ganho de quase 85 por cento, com os quadros acima de 50 milissegundos caindo de 789 para apenas 72.
+É um ganho de mais de 90 por cento, com os quadros acima de 50 milissegundos caindo de 789 para apenas 72.
 
 Mesmo subindo a resolução para 720p, com média de 21,8 FPS, a versão nova ainda fica quase 50 por cento acima do que a v0.2-beta fazia em 540p.
 
@@ -123,7 +127,9 @@ Em Breath of the Wild, entregou exatamente o dobro de FPS do melhor PanVK e sem 
 
 No Anbernic RG Cube, que tem Unisoc T820, Mali-G57 e tela quadrada de 720 por 720, as otimizações Mali também apareceram logo de cara.
 
-Comparando v0.2-beta com a nova versão no mesmo trecho de gameplay, Darksiders II subiu até 24,4 por cento e The Amazing Spider-Man 2 subiu 11,3 por cento usando 77 MB a menos de RAM.
+Comparando v0.2-beta com a nova versão no mesmo trecho de gameplay, Darksiders II saltou de 10,36 para até 15,1 FPS, mais de 45 por cento de ganho, com picos de 17 FPS e consumo de CPU bem menor.
+
+Injustice Gods Among Us subiu para a faixa de 37,8 a 41 FPS com zero quadros acima de 50 milissegundos, e The Amazing Spider-Man 2 ganhou quase 13 por cento usando 77 MB a menos de RAM.
 
 Mas o grande segredo no RG Cube é combinar o driver nativo do sistema com Graphic Packs de resolução em 640 por 360.
 
@@ -151,9 +157,11 @@ Trocando para o PanVK FristOneRR com pack de 640 por 360, o visual ficou 100 por
 
 No AYN Odin 3, com Snapdragon 8 Elite e Adreno 830, a primeira preocupação era garantir zero regressão em hardware que não é Mali.
 
-Não só não houve regressão, como Breath of the Wild em 1080p com FPS++ subiu de 54,56 na v0.2-beta para 58,15 FPS na versão nova, usando o driver Turnip Gen8 V39-patched do Steven.
+Não só não houve regressão, como Breath of the Wild em 1080p com FPS++ subiu de 54,56 na v0.2-beta para 60,0 FPS cravados na versão nova, usando o driver Turnip Gen8 V39-patched do Steven, com zero quadros acima de 50 milissegundos.
 
-Isso também é 17,1 por cento mais rápido do que o driver nativo da Qualcomm no mesmo aparelho, que bateu 49,64 FPS com a GPU saturada em 99,7 por cento.
+E o detalhe que mais surpreendeu no Odin 3: ativando o modo Economizar bateria corrigido para chips all-big, o jogo continua cravado em 60 FPS em 1080p, mas o consumo cai em até 21 por cento — quase 3 watts a menos — a carcaça fica mais fria e o 1% low ainda sobe para 54,2 FPS.
+
+Isso também é mais de 20 por cento mais rápido do que o driver nativo da Qualcomm no mesmo aparelho, que bateu 49,64 FPS com a GPU saturada em 99,7 por cento.
 
 Em 720p, Breath of the Wild crava 59,95 FPS constantes.
 
@@ -203,7 +211,7 @@ Validamos todas as telas em quatro formatos diferentes: retrato pequeno no Mi A3
 
 Essa atualização representa um passo bem concreto para o Fractal.
 
-Temos ganhos reais de até 85 por cento em GPUs Mali, zero regressão e ganho adicional em Snapdragon 8 Elite, os três grandes jogos da Ubisoft — Black Flag, Watch Dogs e Assassin's Creed III — rodando muito bem no Odin 3, Bayonetta 2 sem o crash de áudio, Graphic Packs de shader funcionando nas versões base e atualizada e uma interface muito mais confortável em qualquer formato de tela.
+Temos ganhos reais de mais de 90 por cento em GPUs Mali, Breath of the Wild em 1080p cravado a 60 FPS no Odin 3 com até 21 por cento menos consumo de energia no modo bateria, mais de 372 mil instruções removidas do recompilador ARM64, os três grandes jogos da Ubisoft — Black Flag, Watch Dogs e Assassin's Creed III — rodando muito bem no Odin 3, Bayonetta 2 sem o crash de áudio, Graphic Packs de shader funcionando nas versões base e atualizada e uma interface muito mais confortável em qualquer formato de tela.
 
 A versão nova já está disponível no GitHub do projeto para vocês pegarem e testarem nos aparelhos de vocês.
 

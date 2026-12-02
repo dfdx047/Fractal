@@ -1,6 +1,6 @@
 # AYN Odin 3
 
-**Última atualização:** 2026-12-02 06:12 WET
+**Última atualização:** 2026-12-02 08:03 WET
 
 ## Especificações (coletadas em 01/12/2026)
 - **ADB:** `192.168.1.203:5555`
@@ -12,7 +12,7 @@
 - **Tela:** `1080×1920` (horizontal nativa, 120 Hz)
 - **Armazenamento livre:** `21 GB` interno (`/storage/emulated`), `191 GB` no microSD (`/storage/6A58-CDFA`)
 - **Versão instalada no início:** `Fractal 0.2-beta` (`versionCode=4`, linha de base publicada)
-- **Versão testada na run:** `Fractal 0.3-dev` (Dia 1 `54d79339` / `0d665ab9` -> Dia 2 até `466c05de` + `directcopy`)
+- **Versão testada na run:** `Fractal 0.3-dev` (Dia 1 `54d79339` / `0d665ab9` -> Dia 2 até `fabeb6df`)
 - **Drivers disponíveis:**
   - Driver do sistema Qualcomm (`V@0891.7.5`, Gen8)
   - `Turnip Gen8 V39` (`StevenMXZ`, Vulkan `1.4.367`)
@@ -25,7 +25,7 @@ Cena controlada (`botw_odin3_play`, `KEEP_SAVE=1`, Hyrule aberta com **FPS++ 60F
 
 | Build | Driver | Resolução (Pack) | FPS médio | 1% low | Máx FPS | GPU | RSS máx | Observação |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| `v0.3-dev` (`466c05de` + `directcopy`, Dia 2) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ (`sb=0`) | **60,0** | **48,5–49,4** | **60,0+** | **83%** | — | **`+10,0%` sobre `v0.2-beta`**, pior quadro **`34–35 ms`**, `0` >50 ms, `rpe_buffer_upload -71%`, `copies_via_buffer -33,4%`, **327.423 instruções ARM64 (`-1,31 MB`) removidas** |
+| `v0.3-dev` (`fabeb6df`, Dia 2) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ (`sb=0`) | **60,0** | **48,5–49,4** | **60,0+** | **83%** | — | **`+10,0%` sobre `v0.2-beta`**, pior quadro **`26–34 ms`**, `0` >50 ms, `rpe_buffer_upload -71%`, `copies_via_buffer -33,4%`, `LatteThread 57,06%` a `202,5k draws/s` (`-3,6%` com `9fcfd316` + `-0,9%` com `f1fe8d03`), **372.523 instruções ARM64 (`-1,49 MB`) removidas** |
 | `v0.3-dev` (`2fca1f61` + `a0530309`, Dia 2) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ + **`Save battery`** | **60,0** | **54,1–54,2** | **60,0+** | **82%** | — | **Consumo cai `13,98 W -> 11,05–11,78 W` (`-15,7%` a `-21,0%`)**, `1% low +12,9%`, carcaça `53 -> 50 °C` pico (threads fora dos núcleos prime `0x3f`) |
 | `v0.3-dev` (`54d79339`, Dia 1) | `Turnip Gen8 V39-patched` | `1280×720` + FPS++ | **59,95** | **49,93** | **67,80** | **79,6%** | 2.360 MB | **60 FPS cravados** com 20% de folga de GPU |
 | `v0.3-dev` (`54d79339`, Dia 1) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | **58,15** | **47,93** | **64,92** | **88,7%** | 2.327 MB | **`+6,6%` sobre `v0.2-beta`** no Dia 1 |

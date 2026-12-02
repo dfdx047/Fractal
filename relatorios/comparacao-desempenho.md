@@ -1,19 +1,19 @@
 # Comparacao de Desempenho — Fractal v0.2-beta vs v0.3-dev
 
-**Ultima atualizacao:** 2026-12-02 06:12 WET (run autonomo, branch `run/2026-12-01`, HEAD `466c05de` + `directcopy`)  
+**Ultima atualizacao:** 2026-12-02 08:03 WET (run autonomo, branch `run/2026-12-01`, HEAD `fabeb6df`)  
 **Regra metodologica (Secao 5):** todos os numeros abaixo foram medidos em **gameplay real controlada** com inspeccao obrigatoria de screenshots confirmando cena identica, movimentacao/combate ativo e ausencia de telas de loading/pausa.
 
 ---
 
 ## 1. Anbernic RG Cube (Mali-G57 MC4 / Unisoc T820 / Tela `720×720`)
 
-### 1.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`54d79339` Dia 1 -> `466c05de`+`directcopy` Dia 2) — Driver System Mali `r40p0`, Cenas Identicas
+### 1.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`54d79339` Dia 1 -> `fabeb6df` Dia 2) — Driver System Mali `r40p0`, Cenas Identicas
 
-| Jogo | Cena Real Verificada (Janela) | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`466c05de`+`directcopy`) | Variacao vs `v0.2` | `1% low` (Dia 2) |
+| Jogo | Cena Real Verificada (Janela) | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`a755e579`..`fabeb6df`) | Variacao vs `v0.2` | `1% low` (Dia 2) |
 |---|---|---:|---:|---:|---:|---:|
-| **Darksiders II** | Vale inicial cavalgando (`285–355s`) | 10,36 | 12,89 | **15,1** *(CPU `174%`, `66,2 ms`)* | **+45,8%** | **12,6–13,4** |
+| **Darksiders II** | Vale inicial cavalgando (`285–355s`) | 10,36 | 12,89 | **14,8–15,1** *(CPU min **`167%`**, `PPCRecompiler 35%->23%`, picos `17 FPS`)* | **+42,9% a +45,8%** | **12,4–13,4** |
 | **Darksiders II** | Save recarregado no desfiladeiro (`95–155s`, `KEEP_SAVE=1`) | 11,56 | **12,52** | — | **+8,3%** | 10,92 (+10,0%) |
-| **Injustice: Gods Among Us** | Combate Batman vs Coringa (`inj_fight_gp`, `150–205s`) | 36,33 | 35,67 | **36,7–41,0** *(`0` >50 ms em `466c05de`)* | **+1,0% a +12,9%** | **26,0–31,4** (`rpe_buf -79,4%`) |
+| **Injustice: Gods Among Us** | Combate Batman vs Coringa (`inj_fight_gp` / `t42`, `150–205s`) | 36,33 | 35,67 | **37,8–41,0** *(`0` >50 ms, pior `47 ms`, pico `42 FPS` em `f1fe8d03`)* | **+4,0% a +12,9%** | **23,9–31,4** (`rpe_buf -79,4%`) |
 | **The Amazing Spider-Man 2** | Rua noturna controlada (`450–590s`, sem pausa) | 14,61 | 16,26 | **16,47** *(em `05e3c98b`)* | **+12,7%** | **14,84** (`-77 MB` RAM) |
 
 ### 1.2. Impacto dos Graphic Packs (`640x360`) no RG Cube (Viewport 16:9 fisico = `720×405 px`)
@@ -75,11 +75,11 @@
 
 ## 4. AYN Odin 3 (Snapdragon 8 Elite / Adreno 830 / 16 GB RAM)
 
-### 4.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`17858057` Dia 1 -> `466c05de`+`directcopy` Dia 2) — Zero Regressao em Nao-Mali + Ganho Real + Economia de Energia
+### 4.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`17858057` Dia 1 -> `fabeb6df` Dia 2) — Zero Regressao em Nao-Mali + Ganho Real + Economia de Energia
 
-| Jogo | Cena / Config / Driver | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`466c05de`+`directcopy`) | Variacao vs `v0.2` | `1% low` / Pior Quadro | Consumo / Carcaca |
+| Jogo | Cena / Config / Driver | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`fabeb6df`) | Variacao vs `v0.2` | `1% low` / Pior Quadro | Consumo / Carcaca |
 |---|---|---:|---:|---:|---:|---|---|
-| **Breath of the Wild** | `1080p`, `FPS++` 60, `Turnip Gen8 V39-patched` (`sb=0`) | 54,56 | 58,15 | **60,0** | **+10,0%** | **48,5–49,4** / **26–34 ms** | 13,98 W / 51,2 °C (pico 53 °C) |
+| **Breath of the Wild** | `1080p`, `FPS++` 60, `Turnip Gen8 V39-patched` (`sb=0`) | 54,56 | 58,15 | **60,0** *(`LatteThread 57,06%` a `202,5k` draws/s, `-372,5k` insns JIT)* | **+10,0%** | **48,5–49,4** / **26–34 ms** | 13,98 W / 51,2 °C (pico 53 °C) |
 | **Breath of the Wild** | `1080p`, `FPS++` 60, `Turnip Gen8` + **`Save battery` (`2fca1f61`+`a0530309`)** | — | — | **60,0** | **-15,7% a -21,0% W** | **54,1–54,2 (+12,9%)** / **31 ms** | **11,05–11,78 W** / **48,8–49,1 °C (pico 50 °C)** |
 
 ### 4.2. Escala de Resolucao, Drivers e Jogos Ubisoft no AYN Odin 3 (`v0.3-dev`)
