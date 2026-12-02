@@ -5704,6 +5704,38 @@ void VulkanRenderer::bufferCache_markInUse(uint32 bufferOffset, uint32 size)
 		m_bufferCacheLastUse[i] = useId;
 }
 
+void VulkanRenderer::bufferCache_markInUseCached(uint32 bufferOffset, uint32 size, uint64& lastUseId, uint32& lastFirstBlock, uint32& lastLastBlock)
+{
+	if (!m_bufferCacheMapped || size == 0)
+		return;
+	static const bool s_markSkip = PerfLog::Tunable("bufcache_mark_skip", 1) != 0;
+	const uint64 useId = ((GetCurrentCommandBufferId() + 1) << 1) | 1ull;
+	const uint32 first = bufferOffset >> kBufferCacheUseBlockShift;
+	const uint32 last = (bufferOffset + size - 1) >> kBufferCacheUseBlockShift;
+	if (s_markSkip && lastUseId == useId)
+	{
+		if (first >= lastFirstBlock && last <= lastLastBlock)
+			return;
+		if (first <= lastLastBlock + 1 && last + 1 >= lastFirstBlock)
+		{
+			for (uint32 i = first; i < lastFirstBlock; i++)
+				m_bufferCacheLastUse[i] = useId;
+			for (uint32 i = lastLastBlock + 1; i <= last; i++)
+				m_bufferCacheLastUse[i] = useId;
+			if (first < lastFirstBlock)
+				lastFirstBlock = first;
+			if (last > lastLastBlock)
+				lastLastBlock = last;
+			return;
+		}
+	}
+	for (uint32 i = first; i <= last; i++)
+		m_bufferCacheLastUse[i] = useId;
+	lastUseId = useId;
+	lastFirstBlock = first;
+	lastLastBlock = last;
+}
+
 void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 bufferOffset)
 {
 	static const bool s_unsafe = PerfLog::Tunable("upload_unsafe", 0) != 0; // experiment: ignore GPU use (racy)

@@ -927,6 +927,8 @@ std::vector<uint8> s_pageUploadBuffer;
 std::vector<class BufferCacheNode*> s_allCacheNodes;
 
 void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node);
+static void LatteBufferCache_evictRecent(BufferCacheNode* node);
+static void LatteBufferCache_clearRecent();
 
 class BufferCacheNode
 {
@@ -936,6 +938,7 @@ class BufferCacheNode
 public:
 	~BufferCacheNode()
 	{
+		LatteBufferCache_evictRecent(this);
 		if (m_hasCacheAlloc)
 			g_deallocateQueue.emplace_back(m_cacheOffset, m_rangeEnd - m_rangeBegin); // release after current drawcall
 		// remove from array
@@ -963,6 +966,7 @@ public:
 		{
 			g_gpuBufferHeap->freeOffset(m_cacheOffset);
 			m_hasCacheAlloc = false;
+			m_lastMarkUseId = 0;
 		}
 	}
 
@@ -1183,6 +1187,11 @@ public:
 
 	bool HasStreamoutData() const { return m_numStreamoutPages != 0; };
 
+	void markInUse(uint32 bufferOffset, uint32 size)
+	{
+		g_renderer->bufferCache_markInUseCached(bufferOffset, size, m_lastMarkUseId, m_lastMarkFirstBlock, m_lastMarkLastBlock);
+	}
+
 private:
 	struct CachePageInfo
 	{
@@ -1194,6 +1203,9 @@ private:
 	MPTR m_rangeEnd; // (exclusive)
 	bool m_hasCacheAlloc{ false };
 	uint32 m_cacheOffset{ 0 };
+	uint64 m_lastMarkUseId{ 0 };
+	uint32 m_lastMarkFirstBlock{ 0 };
+	uint32 m_lastMarkLastBlock{ 0 };
 	// usage
 	uint32 m_lastDrawcall;
 	uint32 m_lastFrame;
@@ -1312,6 +1324,7 @@ private:
 		}
 		g_deallocateQueue.emplace_back(m_cacheOffset, nodeSize);
 		m_cacheOffset = newOffset;
+		m_lastMarkUseId = 0;
 		s_moving = true;
 		uploadPages(0, (uint32)m_pageInfo.size());
 		s_moving = false;
@@ -1428,8 +1441,10 @@ private:
 		cemu_assert_debug(newRangeEnd >= m_rangeEnd);
 		cemu_assert_debug(newRangeEnd > m_rangeBegin);
 		assert_dbg(); // todo (resize page array)
+		LatteBufferCache_evictRecent(this);
 		m_rangeBegin = newRangeBegin;
 		m_rangeEnd = newRangeEnd;
+		m_lastMarkUseId = 0;
 	}
 
 #if defined(__aarch64__) && defined(__ANDROID__)
@@ -1657,6 +1672,7 @@ private:
 public:
     static void UnloadAll()
     {
+        LatteBufferCache_clearRecent();
         size_t i = 0;
         while (i < s_allCacheNodes.size())
         {
@@ -1670,6 +1686,7 @@ public:
         s_allCacheNodes.clear();
         g_deallocateQueue.clear();
         g_deferredFreeQueue.clear();
+        LatteBufferCache_clearRecent();
     }
 
 	static void DrainDeferredFrees()
@@ -1810,8 +1827,40 @@ std::vector<BufferCacheNode*> s_gpuCacheQueryResult; // keep vector for query re
 std::vector<std::pair<uint32, uint32>> BufferCacheNode::g_deallocateQueue;
 std::vector<std::pair<uint32, uint32>> BufferCacheNode::g_deferredFreeQueue;
 
+static constexpr size_t kRecentNodeCacheSize = 8;
+alignas(64) static BufferCacheNode* s_recentNodes[kRecentNodeCacheSize]{};
+static uint32 s_recentNodeCursor = 0;
+
+static void LatteBufferCache_evictRecent(BufferCacheNode* node)
+{
+	for (size_t i = 0; i < kRecentNodeCacheSize; i++)
+	{
+		if (s_recentNodes[i] == node)
+			s_recentNodes[i] = nullptr;
+	}
+}
+
+static void LatteBufferCache_clearRecent()
+{
+	for (size_t i = 0; i < kRecentNodeCacheSize; i++)
+		s_recentNodes[i] = nullptr;
+	s_recentNodeCursor = 0;
+}
+
+static inline void LatteBufferCache_insertRecent(BufferCacheNode* node)
+{
+	for (size_t i = 0; i < kRecentNodeCacheSize; i++)
+	{
+		if (s_recentNodes[i] == node)
+			return;
+	}
+	s_recentNodes[s_recentNodeCursor] = node;
+	s_recentNodeCursor = (s_recentNodeCursor + 1) & (kRecentNodeCacheSize - 1);
+}
+
 void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 {
+	LatteBufferCache_evictRecent(node);
 	g_gpuBufferCache.RemoveRange(node->GetRangeBegin(), node->GetRangeEnd());
 }
 
@@ -1821,12 +1870,26 @@ BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 	// (uniform buffers whose size register is 0xFFFFFFFF end up here with size 0)
 	if (size == 0) [[unlikely]]
 		size = 1;
+	static const bool s_useMru = PerfLog::Tunable("bufcache_mru", 1) != 0;
+	if (s_useMru)
+	{
+		for (size_t i = 0; i < kRecentNodeCacheSize; i++)
+		{
+			BufferCacheNode* n = s_recentNodes[i];
+			if (n && physAddress >= n->GetRangeBegin() && physAddress < n->GetRangeEnd() && size <= (n->GetRangeEnd() - physAddress))
+				return n;
+		}
+	}
 	MPTR rangeStart = physAddress - (physAddress % CACHE_PAGE_SIZE);
 	MPTR rangeEnd = (physAddress + size + CACHE_PAGE_SIZE_M1) & ~CACHE_PAGE_SIZE_M1;
 
 	BufferCacheNode* range = g_gpuBufferCache.GetRange(physAddress);
 	if (range && physAddress >= range->GetRangeBegin() && (physAddress+size) <= range->GetRangeEnd())
+	{
+		if (s_useMru)
+			LatteBufferCache_insertRecent(range);
 		return range;
+	}
 	// no containing range found, we need to create a range and potentially merge with any overlapping ranges
 	g_gpuBufferCache.GetOverlappingRanges(rangeStart, rangeEnd, s_gpuCacheQueryResult);
 	if (s_gpuCacheQueryResult.empty())
@@ -1834,6 +1897,8 @@ BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 		// no overlaps we can just create a new blank range
 		BufferCacheNode* newRange = BufferCacheNode::Create(rangeStart, rangeEnd, s_gpuCacheQueryResult);
 		g_gpuBufferCache.AddRange(rangeStart, rangeEnd, newRange);
+		if (s_useMru)
+			LatteBufferCache_insertRecent(newRange);
 		return newRange;
 	}
 	else
@@ -1842,9 +1907,14 @@ BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 		uint32 mergedRangeStart = std::min<uint32>(rangeStart, s_gpuCacheQueryResult.front()->GetRangeBegin());
 		uint32 mergedRangeEnd = std::max<uint32>(rangeEnd, s_gpuCacheQueryResult.back()->GetRangeEnd());
 		for (auto& it : s_gpuCacheQueryResult)
+		{
+			LatteBufferCache_evictRecent(it);
 			g_gpuBufferCache.RemoveRange(it->GetRangeBegin(), it->GetRangeEnd()); // remove from interval tree, BufferCacheNode::Create below will delete the range objects
+		}
 		BufferCacheNode* newRange = BufferCacheNode::Create(mergedRangeStart, mergedRangeEnd, s_gpuCacheQueryResult);
 		g_gpuBufferCache.AddRange(mergedRangeStart, mergedRangeEnd, newRange);
+		if (s_useMru)
+			LatteBufferCache_insertRecent(newRange);
 		return newRange;
 	}
 }
@@ -1857,7 +1927,7 @@ uint32 LatteBufferCache_retrieveDataInCache(MPTR physAddress, uint32 size)
 	range->checkAndSyncModificationsIfChrononChanged(physAddress, size);
 
 	const uint32 bufferOffset = range->getBufferOffset(physAddress);
-	g_renderer->bufferCache_markInUse(bufferOffset, size);
+	range->markInUse(bufferOffset, size);
 	return bufferOffset;
 }
 

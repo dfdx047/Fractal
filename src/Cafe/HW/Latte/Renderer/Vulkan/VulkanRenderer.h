@@ -849,6 +849,7 @@ private:
 	bool bufferCache_isRangeIdle(uint32 bufferOffset, uint32 size) const;
 	bool bufferCache_isRangeUnusedInCurrent(uint32 bufferOffset, uint32 size) const;
 	void bufferCache_markInUse(uint32 bufferOffset, uint32 size) override;
+	void bufferCache_markInUseCached(uint32 bufferOffset, uint32 size, uint64& lastUseId, uint32& lastFirstBlock, uint32& lastLastBlock) override;
 	bool bufferCache_hasDirectWrites() const override { return m_bufferCacheMapped != nullptr; }
 	bool texture_canReinterpretFormat() const override
 	{
