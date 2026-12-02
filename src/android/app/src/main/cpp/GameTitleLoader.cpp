@@ -36,8 +36,13 @@ void GameTitleLoader::ReloadGameTitles()
 	if (m_callbackIdTitleList.has_value())
 	{
 		CafeTitleList::UnregisterCallback(m_callbackIdTitleList.value());
+		m_callbackIdTitleList.reset();
 	}
-	m_gameInfos.clear();
+	{
+		std::lock_guard lock(m_threadMutex);
+		m_titlesToLoad.clear();
+		m_gameInfos.clear();
+	}
 	CafeTitleList::ClearScanPaths();
 	for (auto&& gamePath : GetConfig().game_paths)
 		CafeTitleList::AddScanPath(gamePath);
@@ -63,15 +68,9 @@ void GameTitleLoader::TitleRefresh(TitleId titleId)
 		return;
 	}
 	TitleId baseTitleId = gameInfo.GetBaseTitleId();
-	bool isNewEntry = false;
-	if (auto gameInfoIt = m_gameInfos.find(baseTitleId); gameInfoIt == m_gameInfos.end())
-	{
-		isNewEntry = true;
-		m_gameInfos[baseTitleId] = Game();
-	}
-
-	Game& game = m_gameInfos[baseTitleId];
 	std::optional<TitleInfo> titleInfo = getFirstTitleInfoByTitleId(titleId);
+
+	Game game{};
 	game.titleId = baseTitleId;
 	if (titleInfo.has_value())
 		game.path = titleInfo->GetPath();
@@ -80,12 +79,9 @@ void GameTitleLoader::TitleRefresh(TitleId titleId)
 	game.version = gameInfo.GetVersion();
 	game.region = gameInfo.GetRegion();
 	game.dlc = gameInfo.GetAOCVersion();
+	game.minutesPlayed = 0;
 	std::shared_ptr<Image> icon = LoadIcon(baseTitleId, titleInfo);
-	if (!isNewEntry)
-	{
-		// TOOD: update?
-		return;
-	}
+
 	iosu::pdm::GameListStat playTimeStat{};
 	if (iosu::pdm::GetStatForGamelist(baseTitleId, playTimeStat))
 	{
@@ -95,8 +91,23 @@ void GameTitleLoader::TitleRefresh(TitleId titleId)
 			game.lastPlayed = year_month_day(year(playTimeStat.last_played.year), month(playTimeStat.last_played.month + 1), day(playTimeStat.last_played.day));
 		}
 	}
-	if (m_gameTitleLoadedCallback)
-		m_gameTitleLoadedCallback->OnTitleLoaded(game, icon);
+
+	std::shared_ptr<GameTitleLoadedCallback> callback;
+	bool isNewEntry = false;
+	{
+		std::lock_guard lock(m_threadMutex);
+		auto [it, inserted] = m_gameInfos.insert_or_assign(baseTitleId, game);
+		isNewEntry = inserted;
+		if (isNewEntry)
+			callback = m_gameTitleLoadedCallback;
+	}
+	if (!isNewEntry)
+	{
+		// TODO: update?
+		return;
+	}
+	if (callback)
+		callback->OnTitleLoaded(game, icon);
 }
 
 void GameTitleLoader::LoadGameTitles()
