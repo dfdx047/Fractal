@@ -46,6 +46,10 @@ struct LatteFetchShader
 	uint64 key{};
 	uint32 attributeBufferMask{}; // mask of buffers sourced by this fetch shader
 	uint8 stepRateRegMask{}; // bit 0: VGT_INSTANCE_STEP_RATE_0 used, bit 1: VGT_INSTANCE_STEP_RATE_1 used
+	// compact list of unique attribute semanticIds referenced by this fetch shader (for fast VS auxHash)
+	uint8 semanticIds[32]{};
+	uint8 semanticIdCount{0};
+	uint8 identityCheckCount{0}; // maxSemanticId + 1 if all semanticIds < 32 and count <= 32, else 0xFF
 
 	// Vulkan
 	uint64 vkPipelineHashFragment{}; // hash of all fetch shader state that influences the Vulkan graphics pipeline

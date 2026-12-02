@@ -147,6 +147,7 @@ struct LatteDecompilerShader
 	uint64 legacyAuxHash{0};
 	// vertex shader
 	struct LatteFetchShader* compatibleFetchShader{};
+	uint32 usedInputGprMask{ 0xFFFFFFFFu }; // bit f = 1 if VS bytecode uses R(f+1) (all 1s if usesRelativeGPRRead)
 	// error tracking
 	bool hasError{false}; // if set, the shader cannot be used
 	// compact resource lists for optimized access

@@ -90,6 +90,36 @@ void LatteShader_calculateFSKey(LatteFetchShader* fetchShader)
 
 
 	fetchShader->key = key;
+
+	// record unique attribute semanticIds referenced by this fetch shader for VS auxHash calculation
+	uint8 semCount = 0;
+	uint8 maxSem = 0;
+	bool canUseFastIdentity = true;
+	auto recordSem = [&](uint8 semId) {
+		for (uint8 k = 0; k < semCount; k++)
+			if (fetchShader->semanticIds[k] == semId)
+				return;
+		if (semCount < 32)
+		{
+			fetchShader->semanticIds[semCount++] = semId;
+			if (semId >= 32)
+				canUseFastIdentity = false;
+			else if (semId > maxSem)
+				maxSem = semId;
+		}
+		else
+		{
+			canUseFastIdentity = false;
+		}
+	};
+	for (const auto& group : fetchShader->bufferGroups)
+		for (sint32 f = 0; f < group.attribCount; f++)
+			recordSem(group.attrib[f].semanticId);
+	for (const auto& group : fetchShader->bufferGroupsInvalid)
+		for (sint32 f = 0; f < group.attribCount; f++)
+			recordSem(group.attrib[f].semanticId);
+	fetchShader->semanticIdCount = semCount;
+	fetchShader->identityCheckCount = !canUseFastIdentity ? 0xFF : (semCount == 0 ? 0 : (uint8)(maxSem + 1));
 }
 
 uint32 LatteParsedFetchShaderBufferGroup::getCurrentBufferStride(uint32* contextRegister) const

@@ -788,6 +788,12 @@ bool LatteShaderCache_readSeparableVertexShader(MemStreamReader& streamReader, u
 	// while avoiding collisions when new state (e.g. SQ_VTX_SEMANTIC) is included in the aux hash.
 	LatteDecompilerShader* vertexShader = LatteShader_CreateShaderFromDecompilerOutput(decompilerOutput, shaderBaseHash, true, shaderAuxHash, lcr->GetRawView());
 	shaderAuxHash = vertexShader->auxHash;
+	if (LatteSHRC_FindVertexShader(shaderBaseHash, shaderAuxHash) != nullptr)
+	{
+		LatteShader_CleanupAfterCompile(vertexShader);
+		delete vertexShader;
+		return true;
+	}
 	// compile
 	LatteShader_DumpShader(shaderBaseHash, shaderAuxHash, vertexShader);
 	LatteShader_DumpRawShader(shaderBaseHash, shaderAuxHash, SHADER_DUMP_TYPE_VERTEX, vertexShaderData.data(), vertexShaderData.size());
@@ -869,6 +875,12 @@ bool LatteShaderCache_readSeparablePixelShader(MemStreamReader& streamReader, ui
 	LatteDecompiler_DecompilePixelShader(shaderBaseHash, lcr->GetRawView(), pixelShaderData.data(), pixelShaderData.size(), options, &decompilerOutput);
 	LatteDecompilerShader* pixelShader = LatteShader_CreateShaderFromDecompilerOutput(decompilerOutput, shaderBaseHash, true, shaderAuxHash, lcr->GetRawView());
 	shaderAuxHash = pixelShader->auxHash;
+	if (LatteSHRC_FindPixelShader(shaderBaseHash, shaderAuxHash) != nullptr)
+	{
+		LatteShader_CleanupAfterCompile(pixelShader);
+		delete pixelShader;
+		return true;
+	}
 	// compile
 	LatteShader_DumpShader(shaderBaseHash, shaderAuxHash, pixelShader);
 	LatteShader_DumpRawShader(shaderBaseHash, shaderAuxHash, SHADER_DUMP_TYPE_PIXEL, pixelShaderData.data(), pixelShaderData.size());

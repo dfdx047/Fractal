@@ -604,23 +604,74 @@ uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* cont
 		}
 	}
 	// SQ_VTX_SEMANTIC_0..31 maps fetch shader attribute semantics to VS input GPRs (R1..R32).
-	// Games that reuse the same VS+FS pair with different semantic tables (e.g. Watch Dogs: 33 VS collisions)
-	// would otherwise overwrite/load wrong GPRs from cache or runtime lookup.
-	uint64 semHash = 0;
-	for (uint32 f = 0; f < 32; f++)
+	// Only hash mappings for attributes actually present in the fetch shader and read by the VS,
+	// so stale values in unused SQ_VTX_SEMANTIC slots never cause spurious shader/pipeline recompiles.
+	// Identity mapping (sem[f] == f for active attributes) leaves auxHash unchanged for cache compatibility.
+	if (LatteFetchShader* fs = vertexShader->compatibleFetchShader; fs && fs->semanticIdCount > 0)
 	{
-		uint32 sem = contextRegisters[mmSQ_VTX_SEMANTIC_0 + f] & 0xFF;
-		semHash = std::rotl<uint64>(semHash, 5) ^ (uint64)(sem + 1);
+		const uint32 usedMask = vertexShader->usedInputGprMask;
+		bool fastIdentity = fs->identityCheckCount != 0xFF;
+		if (fastIdentity)
+		{
+			for (uint32 f = 0; f < fs->identityCheckCount; f++)
+			{
+				if ((contextRegisters[mmSQ_VTX_SEMANTIC_0 + f] & 0xFF) != f)
+				{
+					fastIdentity = false;
+					break;
+				}
+			}
+		}
+		if (!fastIdentity)
+		{
+			uint64 semHash = 0x5A3C9E17B24D8061ULL;
+			bool allIdentity = true;
+			auto hashSemId = [&](uint8 semId) {
+				uint32 mapped = 0xFF;
+				for (uint32 f = 0; f < 32; f++)
+				{
+					if ((contextRegisters[mmSQ_VTX_SEMANTIC_0 + f] & 0xFF) == semId)
+					{
+						if ((usedMask & (1u << f)) != 0)
+							mapped = f;
+						break;
+					}
+				}
+				const uint32 expectedIdentity = (semId < 32 && (usedMask & (1u << semId)) != 0) ? (uint32)semId : 0xFFu;
+				if (mapped != expectedIdentity)
+					allIdentity = false;
+				semHash = std::rotl<uint64>(semHash, 5) ^ ((uint64)(mapped + 1) + ((uint64)semId << 8));
+			};
+			if (fs->semanticIdCount < 32 || fs->identityCheckCount != 0xFF)
+			{
+				for (uint8 i = 0; i < fs->semanticIdCount; i++)
+					hashSemId(fs->semanticIds[i]);
+			}
+			else
+			{
+				for (const auto& group : fs->bufferGroups)
+					for (sint32 i = 0; i < group.attribCount; i++)
+						hashSemId(group.attrib[i].semanticId);
+				for (const auto& group : fs->bufferGroupsInvalid)
+					for (sint32 i = 0; i < group.attribCount; i++)
+						hashSemId(group.attrib[i].semanticId);
+			}
+			if (!allIdentity)
+				auxHash ^= semHash;
+		}
 	}
-	auxHash ^= semHash;
 	// textures can affect the shader. Either by their type (2D, 3D, cubemap) or by their format (float vs integer)
 	uint64 auxHashTex = 0;
 	for (uint8 i = 0; i < vertexShader->textureUnitListCount; i++)
 	{
 		uint8 t = vertexShader->textureUnitList[i];
 		uint32 word0 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 0];
-		auxHashTex = std::rotl<uint64>(auxHashTex, 3);
-		auxHashTex += (uint64)(word0 & 7);
+		uint32 dim = word0 & 7;
+		if (dim != (uint32)Latte::E_DIM::DIM_2D)
+		{
+			auxHashTex = std::rotl<uint64>(auxHashTex, 3);
+			auxHashTex += (uint64)(dim + 1) + ((uint64)i << 4);
+		}
 		uint32 word4 = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 4];
 		if ((word4 & 0x300) == 0x100)
 		{
@@ -682,9 +733,12 @@ uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* conte
 		auxHash = (auxHash >> 3) | (auxHash << 61);
 		auxHash += 1;
 	}
-	// front-face and point-sprite settings affect generated PS GLSL (gl_FrontFacing / gl_PointCoord)
-	auxHash = std::rotl<uint64>(auxHash, 5) ^ (uint64)(contextRegisters[mmSPI_PS_IN_CONTROL_1] & (0x1FF << 8));
-	auxHash = std::rotl<uint64>(auxHash, 3) ^ (uint64)(contextRegisters[mmSPI_INTERP_CONTROL_0] & (1 << 1));
+	// front-face settings only affect generated PS GLSL when FRONT_FACE_ENA (bit 8) is set
+	uint32 psControl1 = contextRegisters[mmSPI_PS_IN_CONTROL_1];
+	if ((psControl1 & (1 << 8)) != 0)
+	{
+		auxHash = std::rotl<uint64>(auxHash, 5) ^ (uint64)(psControl1 & (0x1FF << 8));
+	}
 	// texture types (2D, 3D, cubemap etc.) and integer format affect the shader too
 	for (uint8 i = 0; i < pixelShader->textureUnitListCount; i++)
 	{
@@ -1228,7 +1282,9 @@ void LatteSHRC_UpdateActiveShaders()
 	LatteShader_UpdatePSInputs(LatteGPUState.contextRegister); // updates _activePSImportTable
 
 	hasher.MixIn(d, _activePSImportTable.key);
-	hasher.MixIn(LatteGPUState.contextRegister[mmSPI_PS_IN_CONTROL_0] & SPI_PS_IN_CONTROL_0_MASK, LatteGPUState.contextRegister[mmSPI_PS_IN_CONTROL_1] & SPI_PS_IN_CONTROL_1_MASK);
+	uint32 psInCtrl1 = LatteGPUState.contextRegister[mmSPI_PS_IN_CONTROL_1];
+	psInCtrl1 = (psInCtrl1 & (1 << 8)) ? (psInCtrl1 & SPI_PS_IN_CONTROL_1_MASK) : 0;
+	hasher.MixIn(LatteGPUState.contextRegister[mmSPI_PS_IN_CONTROL_0] & SPI_PS_IN_CONTROL_0_MASK, psInCtrl1);
 	hasher.MixIn(LatteGPUState.contextRegister[mmSPI_INTERP_CONTROL_0] & SPI_INTERP_CONTROL_0_MASK, 0);
 	uint64 h = hasher.Finish();
 
