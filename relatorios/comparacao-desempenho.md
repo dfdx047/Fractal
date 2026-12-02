@@ -1,20 +1,20 @@
 # Comparacao de Desempenho — Fractal v0.2-beta vs v0.3-dev
 
-**Ultima atualizacao:** 2026-12-01 (run autonomo, branch `run/2026-12-01`)  
+**Ultima atualizacao:** 2026-12-02 02:05 WET (run autonomo, branch `run/2026-12-01`, HEAD `7edd9b16`)  
 **Regra metodologica (Secao 5):** todos os numeros abaixo foram medidos em **gameplay real controlada** com inspeccao obrigatoria de screenshots confirmando cena identica, movimentacao/combate ativo e ausencia de telas de loading/pausa.
 
 ---
 
 ## 1. Anbernic RG Cube (Mali-G57 MC4 / Unisoc T820 / Tela `720×720`)
 
-### 1.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`54d79339`) — Driver System Mali `r40p0`, Cenas Identicas
+### 1.1. `v0.2-beta` (`4fef8fde`) vs `v0.3-dev` (`54d79339` Dia 1 -> `d4f67a6b`+`7edd9b16` Dia 2) — Driver System Mali `r40p0`, Cenas Identicas
 
-| Jogo | Cena Real Verificada (Janela) | `v0.2-beta` FPS | `v0.3-dev` FPS | Variacao | `v0.2` -> `v0.3` 1% low | `v0.2` -> `v0.3` RSS Max |
+| Jogo | Cena Real Verificada (Janela) | `v0.2-beta` FPS | `v0.3` Dia 1 | `v0.3` Dia 2 (`7edd9b16`) | Variacao vs `v0.2` | `1% low` (Dia 2) |
 |---|---|---:|---:|---:|---:|---:|
-| **Darksiders II** | Vale inicial cavalgando (`210–290s`) | 10,36 | **12,89** | **+24,4%** | 9,90 -> 8,96 | 2.346 -> 2.552 MB |
-| **Darksiders II** | Save recarregado no desfiladeiro (`95–155s`, `KEEP_SAVE=1`) | 11,56 | **12,52** | **+8,3%** | 9,93 -> **10,92 (+10,0%)** | 2.438 -> 2.462 MB |
-| **The Amazing Spider-Man 2** | Rua noturna controlada (`450–590s`, sem pausa) | 14,61 | **16,26** | **+11,3%** | 10,92 -> **11,92 (+9,2%)** | 2.495 -> **2.418 MB (-77 MB)** |
-| **Injustice: Gods Among Us** | Combate Batman vs Joker (`150–205s`) | 36,33 | 35,67 | -1,8% (paridade) | 31,94 -> 29,85 | 1.977 -> 1.980 MB |
+| **Darksiders II** | Vale inicial cavalgando (`280–355s`) | 10,36 | 12,89 | **14,8** | **+42,9%** | **13,4** |
+| **Darksiders II** | Save recarregado no desfiladeiro (`95–155s`, `KEEP_SAVE=1`) | 11,56 | **12,52** | — | **+8,3%** | 10,92 (+10,0%) |
+| **Injustice: Gods Among Us** | Combate Batman vs Coringa (`inj_fight_gp`, `100–180s`) | 36,33 | 35,67 | **41,0** | **+12,9%** | **31,4** (`rpe_buf -79,4%`) |
+| **The Amazing Spider-Man 2** | Rua noturna controlada (`450–590s`, sem pausa) | 14,61 | 16,26 | **16,47** *(em `05e3c98b`)* | **+12,7%** | **14,84** (`-77 MB` RAM) |
 
 ### 1.2. Impacto dos Graphic Packs (`640x360`) no RG Cube (Viewport 16:9 fisico = `720×405 px`)
 

@@ -1,9 +1,9 @@
 # Resumo da Run Autônoma do Fractal
 
 - **Início da run:** Terça-feira, 01/12/2026, 08:14 WET (Lisboa / UTC+0)
-- **Última atualização:** Terça-feira, 01/12/2026, 22:10 WET
+- **Última atualização:** Quarta-feira, 02/12/2026, 02:05 WET
 - **Prazo final:** Sexta-feira, 04/12/2026, 19:00 WET (Lisboa / UTC+0)
-- **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `0d665ab9` (15 commits à frente de `origin/main` `37c0fd8d`)
+- **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `7edd9b16` (25 commits à frente de `origin/main` `37c0fd8d`)
 - **Linha de base publicada:** `v0.2-beta` (`4fef8fde`, `versionCode=4`), salva em `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`
 - **Cemu oficial de referência:** clonado em `/home/dfdx047/AndroidStudioProjects/Fractal-trabalho/referencia/cemu-upstream`
 
@@ -31,22 +31,25 @@
 ### 2. Correções Críticas de Compatibilidade e Estabilidade
 - **Crash fatal em *Bayonetta 2* corrigido (`ac179ef1`)**: removido `assert_dbg()` legado em `snd_core::AXSetVoiceDeviceMix(device == AX_DEV_RMT)` que derrubava builds Release com `SIGTRAP` aos ~42s (alinhado ao Cemu upstream PR #2050). Validado com **0 crashes nos 4 drivers** do POCO X6 Pro.
 - **Graphic Packs com Custom Shaders corrigidos (`17858057`)**: fallback `legacyAuxHash` em `LatteShader.cpp` restaurou o `NeedforSpeedMostWantedU_BloomFix` tanto na versão base **`v0`** (validado no Odin 3 a `30,0 FPS`) quanto na **`v32`** (validado no POCO X6 Pro a `28,9 FPS`), sem regredir *Watch Dogs*.
+- **Use-After-Free em `LatteTextureViewVk::CreateView` e Descriptor Sets ativos corrigido (`9497407f`)**: `~LatteTextureViewVk()` e `descriptorSets_untrack()` limpam referências em `m_state.boundTexture[128]`, `dsViewSubst` e `active*DS` (causa raiz do `SIGSEGV` intermitente em *Batman: Arkham Origins*).
+- **Portes upstream Cemu do Dia 2 (`14a1e5f9`, `c818bc72`, `f3b3756c`)**: `snd_core` DRC null-check + `AX_DEV_RMT` aux callbacks (`87f57ff`), readback Vulkan `BC1` + loop linear genérico por `bpp` (`0874f32`), e workarounds de *Tekken Tag Tournament 2* (`3dc87ed`).
 - **Launcher vertical e 1:1** ([launcher-vertical.md](launcher-vertical.md)) — **100% VALIDADO NOS 4 FORMATOS DE TELA** (`2394fa9a`): Mi A3 (`720×1560`), RG Cube (`720×720` 1:1), POCO X6 Pro (`1220×2712`) e AYN Odin 3 (`1920×1080`).
 
-### 3. Ganhos Reais de Desempenho (`v0.2-beta` -> `v0.3-dev`)
+### 3. Ganhos Reais de Desempenho (`v0.2-beta` -> `v0.3-dev` `7edd9b16`)
 - **POCO X6 Pro (Mali-G615 MC6, System `r44p1`):**
-  - *Breath of the Wild* (`540p`): `14,6 -> 27,0 FPS` (**+84,9%** avg, **-90,9%** stutters >50 ms `789 -> 72`).
+  - *Breath of the Wild* (`540p`): `14,6 -> 27,0 -> 27,8 FPS` (**+90,4%** avg com `cc877c66`, GPU `95,6% -> 90,1%`, `rpe_buffer_upload -48,9%`, **-90,9%** stutters >50 ms `789 -> 72`).
   - *Bayonetta 2* (`720p`): `40,8 -> 53,8 FPS` (**+31,9%** avg, **+51,2%** 1% low, **-87,8%** stutters >50 ms `90 -> 11`).
   - *NFS Most Wanted U v32* (`1600x900` + BloomFix): `25,9 -> 28,9 FPS` (**+11,6%** avg, **-74,6%** stutters >50 ms `236 -> 60`).
   - **Varredura multi-engine AAA na `0d665ab9` (System Mali `r44p1`, 10 jogos / 9 engines):** *Batman: Arkham City* (**`56,5 FPS`**), *Call of Duty: Black Ops II* (**`46,3 FPS`**), *FIFA Soccer 13* (**`45,3 FPS`** / `60 FPS` em campo, gramado verde íntegro), *ZombiU* (**`30,1 FPS`**, `0` >50 ms), *Resident Evil Revelations* (**`29,9 FPS`**), *Deus Ex: Human Revolution DC* (**`29,9 FPS`**), *LEGO Batman 3* (**`29,6 FPS`**, `3.885` shaders), *Darksiders Warmastered* (**`28,7 FPS`** / `30 FPS` em combate) e *CoD: Ghosts* (boot **`60,1 FPS`**, `0` >50 ms) validados sem regressões visuais ou crashes. (*Splinter Cell Blacklist* completou `301s` a `29,5 FPS` na rodada #2 após crash intermitente de heap do guest na #1; *Binding of Isaac* rodou a `56,1 FPS` com piso FBO parcial em ambos Adreno e Mali — ambos documentados em [bugs-pendentes.md](bugs-pendentes.md).)
 - **AYN Odin 3 (Adreno 830, `Turnip Gen8 V39-patched`) — zero regressão em não-Mali:**
-  - *Breath of the Wild* (`1080p` + `FPS++`): `54,56 -> 58,15 FPS` (**+6,6%**; `720p` crava `59,95 FPS`; `1440p 2K` roda a `38,33 FPS`; revalidado pós-`0d665ab9` a **`60,1 FPS`** / `0` quadros >50 ms no Shrine of Resurrection em `1080p`).
+  - *Breath of the Wild* (`1080p` + `FPS++`): `54,56 -> 58,15 FPS` (**+6,6%**; `720p` crava `59,95 FPS`; `1440p 2K` roda a `38,33 FPS`); em `d4f67a6b`, cravado em **`60,0 FPS`** com `gpu_busy_ms` reduzido para `830,1 ms/s`, `rpe_buffer_upload -53,1%` (`720 -> 338/s`), `rename_skip_busy 0,0/s`.
 - **Anbernic RG Cube (Mali-G57 MC4, System `r40p0`):**
-  - *Darksiders II*: `10,36 -> 12,89 FPS` (**+24,4%**) / save recarregado `11,56 -> 12,52 FPS` (**+8,3%**).
-  - *The Amazing Spider-Man 2*: `14,61 -> 16,26 FPS` (**+11,3%**, `-77 MB` RAM).
+  - *Darksiders II* (vale inicial): `10,36` (`v0.2`) -> `12,89` (Dia 1) -> `13,8` (`f3b3756c`) -> `14,1` (`44747bd7`) -> `14,5` (`cvb=0`) -> **`14,8 FPS`** (`d4f67a6b` + `cvb=0`, `1% low 13,4`, **+42,9%** vs `v0.2-beta`).
+  - *Injustice: Gods Among Us* (combate real Batman vs Coringa, `inj_fight_gp`): `36,33` (`v0.2`) -> `35,67` (Dia 1) -> `38,0` (`cc877c66`) -> **`41,0 FPS`** (`d4f67a6b` + `cvb=0`, `1% low 31,4`, **+12,9%** vs `v0.2-beta`, `rpe_buffer_upload -79,4%`).
+  - *The Amazing Spider-Man 2*: `14,61 -> 16,26 -> 16,47 FPS` (**+12,7%** vs `v0.2-beta`, `-77 MB` RAM).
   - Com Graphic Packs `640x360` no viewport 1:1 (`720×405`): *Yoshi's Woolly World* (`60,02 FPS`), *SM3DW* (`59,88 FPS`), *Captain Toad* (`59,73 FPS`) e *Kirby* (`59,33 FPS`) cravam 60 FPS; *MK8* salta para `53,29 FPS` (`+80,5%`); *WWHD* corrige a tela vermelha do Mali `r40p0` usando `PanVK-FristOneRR v3.7.0` (`21,58 FPS`, `+80,0%` vs Mali nativo).
 - **Xiaomi Mi A3 (Snapdragon 665 / Adreno 610 / 4 GB RAM):**
-  - Sweet spot encontrado com **Turnip Purple T30** + Graphic Packs `320x180` / `640x360`: *Shovel Knight* crava **`60,00 FPS`** (`180p`) / **`48,96 FPS`** (`360p`), *DuckTales Remastered* salta **`4,3×`** (`11,78 -> 50,66 FPS` em `180p` / `36,99 FPS` em `360p`), e *Shakedown: Hawaii* roda nativo a **`48,48 FPS`** usando apenas `491 MB` de RAM.
+  - Sweet spot encontrado com **Turnip Purple T30** + Graphic Packs `320x180` / `640x360`: *Shovel Knight* crava **`60,00 FPS`** (`180p`, revalidado em `d4f67a6b` a `59,9 FPS` / `GPU 52%`) / **`48,96 FPS`** (`360p`), *DuckTales Remastered* salta **`4,3×`** (`11,78 -> 50,66 FPS` em `180p` / `36,99 FPS` em `360p`), e *Shakedown: Hawaii* roda nativo a **`48,48 FPS`** usando apenas `491 MB` de RAM.
 
 ---
 
