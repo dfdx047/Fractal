@@ -1,8 +1,8 @@
 # Changelog — Fractal v0.2-beta -> v0.3-dev (branch `run/2026-12-01`)
 
 **Base de comparação:** `v0.2-beta` (`4fef8fde`, `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`)  
-**HEAD atual da branch `run/2026-12-01`:** `65355f1f` (31 commits além de `origin/main` `37c0fd8d`)  
-**Última atualização:** 2026-12-02 03:45 WET (documento vivo — atualizado ao longo da run)
+**HEAD atual da branch `run/2026-12-01`:** `a755e579` (40 commits além de `origin/main` `37c0fd8d`)  
+**Última atualização:** 2026-12-02 06:16 WET (documento vivo — atualizado ao longo da run)
 
 ---
 
@@ -32,6 +32,8 @@
   - **Sync dinâmico de texturas sem sobrescritas desperdiçadas e batch de slices (`515328ab`):** `LatteTexture_UpdateTextureFromDynamicChanges` pula cópias antigas que seriam 100% sobrescritas por uma relação mais recente de cobertura total (`tex_sync_skip_superseded=1`) e agrupa slices contíguos não-3D em um único `texture_copyImageSubData(..., layerCount=runLen)` (`tex_sync_batch_slices=1`). Medido no Odin 3 (*BotW* `1080p`): `copies_via_buffer -33,4%` (`180,2 -> 120,0/s`), `barriers -116/s`, `gpu_busy_ms -5,9 ms/s`.
   - **Otimizações do JIT ARM64 (`a0530309`, `BackendAArch64.cpp`):** usa imediatos lógicos de 1 instrução (`and_imm`/`orr_imm`/`eor_imm`) + caminhos rápidos para `0/-1/potência de 2` (`jit_bit_imm=1`), `rev16` em loads/stores 16-bit big-endian (`lhz`/`sth`), deduplicação de `fcmp` + branch direto `b.cond` em `fpr_compare` (`jit_fpr_cmp_reuse=1`) e eliminação de self-moves. Em 53.653 funções PPC de *BotW*: **132.352 instruções ARM64 removidas (`-529 KB` de I-cache, 24,3% das funções menores, 0 falhas de backend)**; CPU total `273% -> 268%`, pior quadro `35 -> 26 ms` (`sb=0`), `1% low` em *Injustice* RG Cube `26,7 FPS` e maior vazão em *Darksiders II* (`12.936` vs `12.719 draws/s`).
   - **Deduplicação de estado dinâmico Vulkan e batch de vertex buffers (`65355f1f`):** pula `vkCmdSetScissor` e `vkCmdSetBlendConstants` redundantes (restaurando scissor após `renderTarget_copyToDisplay`) e agrupa slots contíguos alterados em uma única chamada `vkCmdBindVertexBuffers` (`LatteThread` em *Injustice* RG Cube `34% -> 31%`, visual limpo em Odin 3, RG Cube e Mi A3).
+  - **Segunda leva do JIT ARM64 (`42ebef32`, `ab8377bb`, `82892df6`, `94d0edab`):** `fres`/`frsqrte`/`ps_res`/`ps_rsqrte` inline sem `CALL_IMM` (`+6,9%` em *Darksiders II* RG Cube), `ubfx`/`ubfiz` e `rlwinm`/`rlwimi` 3-operandos (`-49.227` instruções), `bic`/`orn`/`eon`/`mvn` diretos e operações FPU/PS 3-operandos + `fmadd`/`fnmsub` em Paired Singles (`-128.413` instruções / `-513,7 KB` em *BotW*). **Acumulado nos 4 commits de JIT em *BotW*:** **`327.423` instruções ARM64 (`-1,31 MB`) removidas**, 0 falhas de backend.
+  - **ARMv8 CRC32C + escrita direta zero-copy no Buffer Cache (`466c05de`, `a755e579`) e correções auxiliares (`cb8a9d45`, `4cfcb0ae`):** hashing de páginas `1 KB` acelerado por `__crc32cd` (4 vias, detecção runtime `AT_HWCAP & HWCAP_CRC32`) fundido em passe único `copyAndHashPage` direto para o buffer Vulkan mapeado (`bufferCache_tryMapDirect`) quando o intervalo está ocioso; corrigidos avisos Kotlin em `WelcomeScreen` e parser de espaços em `perf/tuning.txt`. Medido: *Darksiders II* no RG Cube bate novo recorde de **`15,1 FPS` (`+45,8%` vs `v0.2-beta`, CPU `174%`)**, *BotW `1080p`* no Odin 3 mantém **`60,0 FPS` (`1% low 49,4`, pior quadro `34 ms`, `LatteThread` menor)** e *SM3DW* no Mi A3 cai `LatteThread 14% -> 13%` (`17,4 FPS`, `1% low 12,0`).
 - **Ganhos medidos em hardware real (`v0.2-beta` -> `v0.3-dev`):**
   - **AYN Odin 3 (Adreno 830, `Turnip Gen8 V39-patched`) — zero regressão em não-Mali:**
     - *Breath of the Wild* (`1080p` + `FPS++`): `54,56 -> 58,15 FPS` (**+6,6%**), com `720p` cravado em `59,95 FPS`; em `d4f67a6b`, `60,0 FPS` estáveis com `gpu_busy_ms` reduzido para `830,1 ms/s`, `rpe_buffer_upload` `-53,1%` (`720 -> 338/s`), `rename_skip_busy` `0,0/s`.

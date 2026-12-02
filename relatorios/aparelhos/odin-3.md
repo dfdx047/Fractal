@@ -1,18 +1,18 @@
 # AYN Odin 3
 
-**Última atualização:** 2026-12-01 21:29 WET
+**Última atualização:** 2026-12-02 06:12 WET
 
 ## Especificações (coletadas em 01/12/2026)
 - **ADB:** `192.168.1.203:5555`
 - **Modelo / Device:** `Odin3` / `sun`
-- **SoC:** Qualcomm Snapdragon 8 Elite (`CQ8725S`)
+- **SoC:** Qualcomm Snapdragon 8 Elite (`CQ8725S`, topologia all-big: 6× `cap=792` 3,53 GHz + 2× `cap=1024` 4,32 GHz)
 - **GPU:** Qualcomm Adreno 830 (`OpenGL ES 3.2 V@0891.7.5`)
 - **RAM:** 16 GB (`15.504.128 kB` total)
 - **Android:** Android 15 (SDK 35, `arm64-v8a`)
 - **Tela:** `1080×1920` (horizontal nativa, 120 Hz)
 - **Armazenamento livre:** `21 GB` interno (`/storage/emulated`), `191 GB` no microSD (`/storage/6A58-CDFA`)
 - **Versão instalada no início:** `Fractal 0.2-beta` (`versionCode=4`, linha de base publicada)
-- **Versão testada na run:** `Fractal 0.3-dev` (`54d79339`, será atualizada para RC)
+- **Versão testada na run:** `Fractal 0.3-dev` (Dia 1 `54d79339` / `0d665ab9` -> Dia 2 até `466c05de` + `directcopy`)
 - **Drivers disponíveis:**
   - Driver do sistema Qualcomm (`V@0891.7.5`, Gen8)
   - `Turnip Gen8 V39` (`StevenMXZ`, Vulkan `1.4.367`)
@@ -25,14 +25,16 @@ Cena controlada (`botw_odin3_play`, `KEEP_SAVE=1`, Hyrule aberta com **FPS++ 60F
 
 | Build | Driver | Resolução (Pack) | FPS médio | 1% low | Máx FPS | GPU | RSS máx | Observação |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| `v0.3-dev` (`54d79339`) | `Turnip Gen8 V39-patched` | `1280×720` + FPS++ | **59,95** | **49,93** | **67,80** | **79,6%** | 2.360 MB | **60 FPS cravados** com 20% de folga de GPU |
-| `v0.3-dev` (`54d79339`) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | **58,15** | **47,93** | **64,92** | **88,7%** | 2.327 MB | **`+6,6%` sobre `v0.2-beta`**; ponto ideal (Full HD custa apenas `-1,8 FPS`) |
+| `v0.3-dev` (`466c05de` + `directcopy`, Dia 2) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ (`sb=0`) | **60,0** | **48,5–49,4** | **60,0+** | **83%** | — | **`+10,0%` sobre `v0.2-beta`**, pior quadro **`34–35 ms`**, `0` >50 ms, `rpe_buffer_upload -71%`, `copies_via_buffer -33,4%`, **327.423 instruções ARM64 (`-1,31 MB`) removidas** |
+| `v0.3-dev` (`2fca1f61` + `a0530309`, Dia 2) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ + **`Save battery`** | **60,0** | **54,1–54,2** | **60,0+** | **82%** | — | **Consumo cai `13,98 W -> 11,05–11,78 W` (`-15,7%` a `-21,0%`)**, `1% low +12,9%`, carcaça `53 -> 50 °C` pico (threads fora dos núcleos prime `0x3f`) |
+| `v0.3-dev` (`54d79339`, Dia 1) | `Turnip Gen8 V39-patched` | `1280×720` + FPS++ | **59,95** | **49,93** | **67,80** | **79,6%** | 2.360 MB | **60 FPS cravados** com 20% de folga de GPU |
+| `v0.3-dev` (`54d79339`, Dia 1) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | **58,15** | **47,93** | **64,92** | **88,7%** | 2.327 MB | **`+6,6%` sobre `v0.2-beta`** no Dia 1 |
 | `v0.3-dev` (`0d665ab9`, revalidação) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ (`Shadows High 200%`) | **60,1** *(150–200s)* | **46,8** | — | **84%** | — | **0 quadros >50 ms** (`16,6 ms` médio, Shrine of Resurrection, zero regressão pós-`0d665ab9`; `screenshots/aaa_sweep/odin3_botw_1080p_60fps_0d665ab9.png`) |
 | `v0.3-dev` (`17858057`) | `Turnip Gen8 V39-patched` | `2560×1440 (2K)` + FPS++ | **38,33** | **33,66** | **45,96** | **94,8%** | 2.389 MB | Limitado pela GPU em 2K nativo (`+2,3×` pixels vs 1080p) |
 | `v0.2-beta` (`4fef8fde`) | `Turnip Gen8 V39-patched` | `1920×1080` + FPS++ | 54,56 | 46,95 | 63,94 | 92,1% | 2.244 MB | Linha de base |
 | `v0.3-dev` (`54d79339`) | Qualcomm System Gen8 | `1920×1080` + FPS++ | 49,64 | 45,92 | 56,95 | 99,7% | 2.605 MB | `-14,6%` mais lento, `+278 MB` RAM, GPU saturada (61 °C) |
 
-**Conclusão BotW no Odin 3:** `Turnip Gen8 V39-patched` é **+17,1% mais rápido**, consome **278 MB a menos de RAM** que o driver Qualcomm do sistema e entrega **58,15 FPS em 1080p Full HD** (ponto ideal; **59,95 FPS cravados em 720p**, **38,33 FPS em 1440p 2K**), confirmando **+6,6% de ganho e zero regressão** em Adreno na `v0.3-dev`.
+**Conclusão BotW no Odin 3:** `Turnip Gen8 V39-patched` entrega **60,0 FPS cravados em 1080p Full HD** (**+10,0%** sobre `v0.2-beta` e **+20,9%** sobre o driver Qualcomm do sistema), consome **278 MB a menos de RAM**, e com **`Save battery` (`2fca1f61`)** mantém os mesmos **60,0 FPS** derrubando o consumo total em **até `-21,0%` (`13,98 -> 11,05 W`)** e elevando o `1% low` para **`54,2 FPS`**.
 
 ### Need for Speed: Most Wanted U (`0005000010128800`, versão base `v0`) — Bloom Fix
 - **Problema reportado:** o Graphic Pack `NeedforSpeedMostWantedU_BloomFix` (`0265594cffa53eb8_00000003c92492d9_ps.txt`) deixou de casar com a versão base `v0` após a mudança no `auxHash` do shader (`0dd9c5ba`), deixando a folhagem noturna estourada em branco puro na ponte.
