@@ -2654,6 +2654,14 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	VkCommandBuffer cmdBufArray[2];
 	if (m_prologueBegun)
 	{
+		if (m_prologueNeedsBufferBarrier)
+		{
+			VkCommandBuffer savedCmd = m_state.currentCommandBuffer;
+			m_state.currentCommandBuffer = m_prologueCommandBuffers[m_commandBufferIndex];
+			barrier_sequentializeTransfer();
+			m_state.currentCommandBuffer = savedCmd;
+			m_prologueNeedsBufferBarrier = false;
+		}
 		vkEndCommandBuffer(m_prologueCommandBuffers[m_commandBufferIndex]);
 		cmdBufArray[0] = m_prologueCommandBuffers[m_commandBufferIndex];
 		cmdBufArray[1] = m_state.currentCommandBuffer;
@@ -5527,6 +5535,19 @@ bool VulkanRenderer::bufferCache_isRangeIdle(uint32 bufferOffset, uint32 size) c
 	return true;
 }
 
+bool VulkanRenderer::bufferCache_isRangeUnusedInCurrent(uint32 bufferOffset, uint32 size) const
+{
+	const uint64 current = GetCurrentCommandBufferId() + 1;
+	const uint32 first = bufferOffset >> kBufferCacheUseBlockShift;
+	const uint32 last = (bufferOffset + size - 1) >> kBufferCacheUseBlockShift;
+	for (uint32 i = first; i <= last; i++)
+	{
+		if (m_bufferCacheLastUse[i] == current)
+			return false;
+	}
+	return true;
+}
+
 void VulkanRenderer::bufferCache_markInUse(uint32 bufferOffset, uint32 size)
 {
 	if (!m_bufferCacheMapped || size == 0)
@@ -5562,20 +5583,49 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 		}
 		PerfLog::BufferUploadFallback(reason);
 	}
-	draw_endRenderPass(PerfLog::RenderPassEnd::BufferUpload);
-	bufferCache_markInUse(bufferOffset, size); // the copy below writes it
 
+	// Allocate and fill staging before deciding prologue vs render-pass break, in case staging allocation flushes the command buffer.
 	VKRSynchronizedRingAllocator& vkMemAllocator = memoryManager->getStagingAllocator();
-
 	auto uploadResv = vkMemAllocator.AllocateBufferMemory(size, 256);
 	memcpy(uploadResv.memPtr, buffer, size);
-
 	vkMemAllocator.FlushReservation(uploadResv);
 
-	barrier_bufferRange<ANY_TRANSFER | HOST_WRITE, ANY_TRANSFER,
-		BUFFER_SHADER_READ, TRANSFER_WRITE>(
-			uploadResv.vkBuffer, uploadResv.bufferOffset, uploadResv.size, // make sure any in-flight transfers are completed
-			m_bufferCache, bufferOffset, size); // make sure all reads are completed before we overwrite the data
+	// Inside a render pass, if this range is only busy in a previous in-flight command buffer (not used in the current
+	// command buffer yet), record the staging copy into the prologue command buffer so the render pass stays open
+	// (avoids tile store+load flushes on Mali/Adreno TBDR GPUs).
+	static const bool s_bufPrologue = PerfLog::Tunable("buf_upload_prologue", 1) != 0;
+	const bool inPrologue = s_bufPrologue && m_bufferCacheMapped && size > 0 && m_state.activeRenderpassFBO &&
+		!m_bufferCacheDirectBlocked && bufferCache_isRangeUnusedInCurrent(bufferOffset, size);
+	VkCommandBuffer mainCommandBuffer = m_state.currentCommandBuffer;
+	if (inPrologue)
+	{
+		VkCommandBuffer prologue = m_prologueCommandBuffers[m_commandBufferIndex];
+		if (!m_prologueBegun)
+		{
+			vkResetCommandBuffer(prologue, 0);
+			VkCommandBufferBeginInfo beginInfo{};
+			beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+			beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+			vkBeginCommandBuffer(prologue, &beginInfo);
+			CmdQueueOrderBarrier(prologue, m_isMali);
+			m_prologueBegun = true;
+		}
+		m_state.currentCommandBuffer = prologue;
+		m_recordingPrologue = true;
+	}
+	else
+	{
+		draw_endRenderPass(PerfLog::RenderPassEnd::BufferUpload);
+	}
+	bufferCache_markInUse(bufferOffset, size); // the copy below writes it
+
+	if (!inPrologue)
+	{
+		barrier_bufferRange<ANY_TRANSFER | HOST_WRITE, ANY_TRANSFER,
+			BUFFER_SHADER_READ, TRANSFER_WRITE>(
+				uploadResv.vkBuffer, uploadResv.bufferOffset, uploadResv.size, // make sure any in-flight transfers are completed
+				m_bufferCache, bufferOffset, size); // make sure all reads are completed before we overwrite the data
+	}
 
 	VkBufferCopy region;
 	region.srcOffset = uploadResv.bufferOffset;
@@ -5583,7 +5633,16 @@ void VulkanRenderer::bufferCache_upload(uint8* buffer, sint32 size, uint32 buffe
 	region.size = size;
 	{ PassProfileBarrierBegin("copybuf"); vkCmdCopyBuffer(m_state.currentCommandBuffer, uploadResv.vkBuffer, m_bufferCache, 1, &region); PassProfileBarrierEnd(); }
 
-	barrier_sequentializeTransfer();
+	if (inPrologue)
+	{
+		m_prologueNeedsBufferBarrier = true;
+		m_state.currentCommandBuffer = mainCommandBuffer;
+		m_recordingPrologue = false;
+	}
+	else
+	{
+		barrier_sequentializeTransfer();
+	}
 }
 
 void VulkanRenderer::bufferCache_copy(uint32 srcOffset, uint32 dstOffset, uint32 size)

@@ -827,6 +827,7 @@ private:
 	bool m_inDrawSequence{ false };
 	bool m_bufferCacheDirectBlocked{ false };
 	bool bufferCache_isRangeIdle(uint32 bufferOffset, uint32 size) const;
+	bool bufferCache_isRangeUnusedInCurrent(uint32 bufferOffset, uint32 size) const;
 	void bufferCache_markInUse(uint32 bufferOffset, uint32 size) override;
 	bool bufferCache_hasDirectWrites() const override { return m_bufferCacheMapped != nullptr; }
 	bool texture_canReinterpretFormat() const override
@@ -858,6 +859,7 @@ private:
 	// go here, so they don't end the active render pass
 	std::array<VkCommandBuffer, kCommandBufferPoolSize> m_prologueCommandBuffers;
 	bool m_prologueBegun{};
+	bool m_prologueNeedsBufferBarrier{};
 	bool m_recordingPrologue{};
 	std::array<VkSemaphore, kCommandBufferPoolSize> m_commandBufferSemaphores;
 
