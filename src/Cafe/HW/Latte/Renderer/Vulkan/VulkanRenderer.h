@@ -394,6 +394,9 @@ public:
 	void GetTextureFormatInfoVK(Latte::E_GX2SURFFMT format, bool isDepth, Latte::E_DIM dim, sint32 width, sint32 height, FormatInfoVK* formatInfoOut);
 	void unregisterGraphicsPipeline(PipelineInfo* pipelineInfo);
 	void texture_notifyViewDeleted(LatteTextureViewVk* view);
+	void texture_flushPendingClear(LatteTextureVk* tex);
+	void texture_flushAllPendingClears();
+	void texture_discardPendingClear(LatteTextureVk* tex);
 
 private:
 	struct VkRendererState
@@ -807,6 +810,10 @@ private:
 
 	NullTexture nullTexture1D{};
 	NullTexture nullTexture2D{};
+
+	// Textures with a deferred clear waiting to fold into the next render pass (LOAD_OP_CLEAR)
+	std::vector<LatteTextureVk*> m_pendingClearTextures;
+	void texture_clearDepthSliceImmediate(LatteTextureVk* vkTexture, uint32 sliceIndex, sint32 mipIndex, VkImageAspectFlags aspectMask, float depthValue, uint32 stencilValue);
 
 	void CreateNullTexture(NullTexture& nullTex, VkImageType imageType);
 	void CreateNullObjects();

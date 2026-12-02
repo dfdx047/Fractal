@@ -40,6 +40,34 @@ void CachedFBOVk::CreateRenderPass()
 	m_vkrObjRenderPass = new VKRObjectRenderPass(attachmentInfo);
 	if (attachmentInfo.depthAttachment.viewObj && VulkanRenderer::GetInstance()->HasStoreOpNone())
 		m_vkrObjRenderPassNoDepthStore = new VKRObjectRenderPass(attachmentInfo, Latte::GPU_LIMITS::NUM_COLOR_ATTACHMENTS, true);
+
+	// keep format/presence metadata (without raw viewObj pointers) so LOAD_OP_CLEAR variants can be created on demand
+	m_attachmentInfo = {};
+	for (int i = 0; i < 8; ++i)
+	{
+		if (attachmentInfo.colorAttachment[i].viewObj)
+		{
+			m_attachmentInfo.colorAttachment[i].isPresent = true;
+			m_attachmentInfo.colorAttachment[i].format = attachmentInfo.colorAttachment[i].format;
+		}
+	}
+	if (attachmentInfo.depthAttachment.viewObj)
+	{
+		m_attachmentInfo.depthAttachment.isPresent = true;
+		m_attachmentInfo.depthAttachment.format = attachmentInfo.depthAttachment.format;
+		m_attachmentInfo.depthAttachment.hasStencil = attachmentInfo.depthAttachment.hasStencil;
+	}
+}
+
+VKRObjectRenderPass* CachedFBOVk::GetOrCreateClearRenderPassObj(uint8 colorClearMask, VkImageAspectFlags depthClearAspects, bool depthStoreNone)
+{
+	const uint32 key = (uint32)colorClearMask | ((uint32)depthClearAspects << 8) | ((uint32)(depthStoreNone ? 1 : 0) << 16);
+	auto it = m_clearRenderPasses.find(key);
+	if (it != m_clearRenderPasses.end())
+		return it->second;
+	auto* rp = new VKRObjectRenderPass(m_attachmentInfo, Latte::GPU_LIMITS::NUM_COLOR_ATTACHMENTS, depthStoreNone, depthClearAspects, false, colorClearMask);
+	m_clearRenderPasses.emplace(key, rp);
+	return rp;
 }
 
 CachedFBOVk::~CachedFBOVk()
@@ -54,6 +82,9 @@ CachedFBOVk::~CachedFBOVk()
 	if (m_vkrObjRenderPassNoDepthStore)
 		vkr->ReleaseDestructibleObject(m_vkrObjRenderPassNoDepthStore);
 	m_vkrObjRenderPassNoDepthStore = nullptr;
+	for (auto& kv : m_clearRenderPasses)
+		vkr->ReleaseDestructibleObject(kv.second);
+	m_clearRenderPasses.clear();
 }
 
 VKRObjectTextureView* CachedFBOVk::GetColorBufferImageView(uint32 index)

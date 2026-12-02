@@ -166,6 +166,7 @@ LatteTextureVk::~LatteTextureVk()
 	}
 
 	m_vkr->surfaceCopy_notifyTextureRelease(this);
+	m_vkr->texture_discardPendingClear(this);
 
 	if (m_hostBytes)
 	{
