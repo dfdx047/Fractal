@@ -709,6 +709,7 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	copySurfacePipelineInfo->vkObjPipeline->flagForCurrentCommandBuffer();
 
 	m_state.currentPipeline = copySurfacePipelineInfo->vkObjPipeline->GetPipeline();
+	m_state.resetBoundDescriptorSets();
 
 	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		copySurfacePipelineInfo->vkObjPipeline->m_pipelineLayout, 0, 1, &vkObjDescriptorSet->descriptorSet, 0, nullptr);

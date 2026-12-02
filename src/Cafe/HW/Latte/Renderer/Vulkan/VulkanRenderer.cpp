@@ -2240,6 +2240,7 @@ bool VulkanRenderer::ImguiBegin(bool mainWindow)
 
 	draw_endRenderPass();
 	m_state.currentPipeline = VK_NULL_HANDLE;
+	m_state.resetBoundDescriptorSets();
 
 	ImGui_ImplVulkan_CreateFontsTexture(m_state.currentCommandBuffer);
 	ImGui_ImplVulkan_NewFrame(m_state.currentCommandBuffer, chainInfo.m_swapchainFramebuffers[chainInfo.swapchainImageIndex], chainInfo.getExtent());
@@ -4177,6 +4178,7 @@ void VulkanRenderer::DrawBackbufferQuadTwoPass(LatteTextureView* texView, Render
 	vkCmdBeginRenderPass(m_state.currentCommandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 	vkCmdBindPipeline(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, firstPipeline);
 	m_state.currentPipeline = firstPipeline;
+	m_state.resetBoundDescriptorSets();
 	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &firstDescriptorSet, 1, &firstUniformOffset);
 	vkCmdDraw(m_state.currentCommandBuffer, 6, 1, 0, 0);
 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
@@ -4242,6 +4244,7 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 
 	vkCmdBindPipeline(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	m_state.currentPipeline = pipeline;
+	m_state.resetBoundDescriptorSets();
 
 	auto outputUniformOffset = uniformData_uploadUniformDataBufferGetOffset({(uint8*)&uniforms, sizeof(uniforms)});
 
@@ -4686,6 +4689,13 @@ void VulkanRenderer::descriptorSets_untrack(VkDescriptorSetInfo* dsInfo)
 	{
 		m_state.selfDepCopyPixelDS = nullptr;
 		m_state.descriptorSetsChanged = true;
+	}
+	if (dsInfo->m_vkObjDescriptorSet)
+	{
+		const VkDescriptorSet h = dsInfo->m_vkObjDescriptorSet->descriptorSet;
+		for (int i = 0; i < 3; i++)
+			if (m_state.boundDS[i] == h)
+				m_state.boundDS[i] = VK_NULL_HANDLE;
 	}
 	const uint32 index = dsInfo->trackIndex;
 	if (index >= m_trackedDescriptorSets.size() || m_trackedDescriptorSets[index] != dsInfo)

@@ -21,6 +21,7 @@ public:
 	VKRObjectTexture* GetImageObjUntracked() const { return vkObjTex; };
 
 	void MarkUsedInCurrentCommandBuffer() const;
+	void MarkUsedInCommandBuffer(uint64 markId) const { m_lastUseCmdBufferId = markId; }
 	bool IsUsedInCurrentCommandBuffer() const;
 	
 	VkFormat GetFormat() const { return vkObjTex->m_format; }

@@ -1842,10 +1842,102 @@ void VulkanRenderer::draw_beginSequence()
 // the draw samples the textures of the bound descriptor sets: a later upload to them can't move ahead of this command buffer
 void VulkanRenderer::MarkSampledTexturesUsed()
 {
+	if (m_recordingPrologue)
+		return;
+	static const bool s_dsCache = PerfLog::Tunable("vk_mark_ds_cache", 1) != 0;
+	const uint64 markId = GetCurrentCommandBufferId() + 1;
 	for (VkDescriptorSetInfo* ds : { m_state.activeVertexDS, m_state.activeGeometryDS, m_state.activePixelDS })
-		if (ds)
-			for (LatteTextureViewVk* view : ds->list_referencedViews)
-				static_cast<LatteTextureVk*>(view->baseTexture)->MarkUsedInCurrentCommandBuffer();
+	{
+		if (!ds)
+			continue;
+		if (s_dsCache && ds->lastMarkedCmdBufferId == markId)
+			continue;
+		ds->lastMarkedCmdBufferId = markId;
+		for (LatteTextureViewVk* view : ds->list_referencedViews)
+			static_cast<LatteTextureVk*>(view->baseTexture)->MarkUsedInCommandBuffer(markId);
+	}
+}
+
+void VulkanRenderer::draw_bindDescriptorSets(const PipelineInfo* pipeline_info, VkPipelineLayout pipelineLayout,
+	VkDescriptorSetInfo* vertexDS, VkDescriptorSetInfo* pixelDS, VkDescriptorSetInfo* geometryDS, uint8 stageMask)
+{
+	static const bool s_dedupDS = PerfLog::Tunable("vk_dedup_ds", 1) != 0;
+	const bool layoutChanged = !s_dedupDS || m_state.boundDSPipelineLayout != pipelineLayout;
+	if (layoutChanged)
+	{
+		m_state.boundDSPipelineLayout = pipelineLayout;
+		m_state.boundDS[0] = VK_NULL_HANDLE;
+		m_state.boundDS[1] = VK_NULL_HANDLE;
+		m_state.boundDS[2] = VK_NULL_HANDLE;
+		stageMask = 0x7;
+	}
+
+	uint32_t dynVS[17], dynPS[17];
+	sint32 numVS = 0, numPS = 0;
+	bool bindVS = false, bindPS = false;
+
+	if (vertexDS && (stageMask & (1 << VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX)))
+	{
+		const VkDescriptorSet h = vertexDS->m_vkObjDescriptorSet->descriptorSet;
+		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynVS, numVS, pipeline_info);
+		if (layoutChanged || m_state.boundDS[0] != h || m_state.boundDSNumDynOffsets[0] != numVS ||
+			(numVS > 0 && memcmp(m_state.boundDSDynOffsets[0], dynVS, (size_t)numVS * sizeof(uint32)) != 0))
+		{
+			bindVS = true;
+			m_state.boundDS[0] = h;
+			m_state.boundDSNumDynOffsets[0] = (uint8)numVS;
+			if (numVS > 0)
+				memcpy(m_state.boundDSDynOffsets[0], dynVS, (size_t)numVS * sizeof(uint32));
+		}
+	}
+	if (pixelDS && (stageMask & (1 << VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT)))
+	{
+		const VkDescriptorSet h = pixelDS->m_vkObjDescriptorSet->descriptorSet;
+		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynPS, numPS, pipeline_info);
+		if (layoutChanged || m_state.boundDS[1] != h || m_state.boundDSNumDynOffsets[1] != numPS ||
+			(numPS > 0 && memcmp(m_state.boundDSDynOffsets[1], dynPS, (size_t)numPS * sizeof(uint32)) != 0))
+		{
+			bindPS = true;
+			m_state.boundDS[1] = h;
+			m_state.boundDSNumDynOffsets[1] = (uint8)numPS;
+			if (numPS > 0)
+				memcpy(m_state.boundDSDynOffsets[1], dynPS, (size_t)numPS * sizeof(uint32));
+		}
+	}
+	if (bindVS && bindPS)
+	{
+		VkDescriptorSet dsArray[2] = { m_state.boundDS[0], m_state.boundDS[1] };
+		uint32_t dynBoth[34];
+		if (numVS > 0)
+			memcpy(dynBoth, dynVS, (size_t)numVS * sizeof(uint32));
+		if (numPS > 0)
+			memcpy(dynBoth + numVS, dynPS, (size_t)numPS * sizeof(uint32));
+		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 2, dsArray, numVS + numPS, dynBoth);
+	}
+	else if (bindVS)
+	{
+		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &m_state.boundDS[0], numVS, dynVS);
+	}
+	else if (bindPS)
+	{
+		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &m_state.boundDS[1], numPS, dynPS);
+	}
+	if (geometryDS && (stageMask & (1 << VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY)))
+	{
+		const VkDescriptorSet h = geometryDS->m_vkObjDescriptorSet->descriptorSet;
+		uint32_t dynGS[17];
+		sint32 numGS = 0;
+		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY, dynGS, numGS, pipeline_info);
+		if (layoutChanged || m_state.boundDS[2] != h || m_state.boundDSNumDynOffsets[2] != numGS ||
+			(numGS > 0 && memcmp(m_state.boundDSDynOffsets[2], dynGS, (size_t)numGS * sizeof(uint32)) != 0))
+		{
+			m_state.boundDS[2] = h;
+			m_state.boundDSNumDynOffsets[2] = (uint8)numGS;
+			if (numGS > 0)
+				memcpy(m_state.boundDSDynOffsets[2], dynGS, (size_t)numGS * sizeof(uint32));
+			vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 2, 1, &m_state.boundDS[2], numGS, dynGS);
+		}
+	}
 }
 
 // diag_frame=N: every draw of frame N with its shaders and render target
@@ -2148,7 +2240,8 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	m_state.activeGeometryDS = geometryDS;
 	m_state.descriptorSetsChanged = true;
 
-	streamout_flushPendingCopiesIfRead();
+	if (!m_pendingSoCopies.empty())
+		streamout_flushPendingCopiesIfRead();
 	draw_setRenderPass();
 	// the set that samples the copies is for this draw only (draw_selfDependencyCopy); all sets are bound below anyway
 	if (m_state.selfDepCopyPixelDS)
@@ -2174,39 +2267,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	if (pipeline_info->usesBlendConstants)
 		draw_updateVkBlendConstants();
 	// update descriptor sets
-	uint32_t dynamicOffsets[17 * 2];
-	if (vertexDS && pixelDS)
-	{
-		// update vertex and pixel descriptor set in a single call to vkCmdBindDescriptorSets
-		sint32 numDynOffsetsVS;
-		sint32 numDynOffsetsPS;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynamicOffsets, numDynOffsetsVS, pipeline_info);
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynamicOffsets + numDynOffsetsVS, numDynOffsetsPS, pipeline_info);
-
-		VkDescriptorSet dsArray[2];
-		dsArray[0] = vertexDS->m_vkObjDescriptorSet->descriptorSet;
-		dsArray[1] = pixelDS->m_vkObjDescriptorSet->descriptorSet;
-
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 0, 2, dsArray, numDynOffsetsVS + numDynOffsetsPS, dynamicOffsets);
-	}
-	else if (vertexDS)
-	{
-		sint32 numDynOffsets;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynamicOffsets, numDynOffsets, pipeline_info);
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 0, 1, &vertexDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	}
-	else if (pixelDS)
-	{
-		sint32 numDynOffsets;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynamicOffsets, numDynOffsets, pipeline_info);
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 1, 1, &pixelDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	}
-	if (geometryDS)
-	{
-		sint32 numDynOffsets;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY, dynamicOffsets, numDynOffsets, pipeline_info);
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 2, 1, &geometryDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	}
+	draw_bindDescriptorSets(pipeline_info, vkObjPipeline->m_pipelineLayout, vertexDS, pixelDS, geometryDS, 0x7);
 	// draw
 	MarkSampledTexturesUsed();
 	if (!DiagSkipDraw(m_state.activePixelDS, hostIndexCount))
@@ -2364,7 +2425,8 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 		cemu_assert(false); // should never happen unless draw_prepareDescriptorSets can fail?
 	}
 
-	streamout_flushPendingCopiesIfRead();
+	if (!m_pendingSoCopies.empty())
+		streamout_flushPendingCopiesIfRead();
 	draw_setRenderPass();
 
 	if (m_state.currentPipeline != vkObjPipeline->GetPipeline())
@@ -2396,65 +2458,9 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 		m_state.selfDepCopyPixelDSBound = m_state.selfDepCopyPixelDS != nullptr;
 		m_state.selfDepCopyPixelDS = nullptr;
 	}
-	uint32_t dynamicOffsets[17 * 2];
-	VkDescriptorSet dsArray[2];
-	sint32 dsArraySize = 0;
-	sint32 dsArrayBase = 0;
-	sint32 numDynOffsets = 0;
-	if (vertexDS && (stageUniformModifiedMask&(1<<VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX)))
-	{
-		sint32 tmpNumDynOffsets = 0;
-		dsArray[0] = vertexDS->m_vkObjDescriptorSet->descriptorSet;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynamicOffsets, tmpNumDynOffsets, pipeline_info);
-		dsArraySize = 1;
-		numDynOffsets += tmpNumDynOffsets;
-	}
-	if (pixelDS && (stageUniformModifiedMask&(1<<VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT)))
-	{
-		sint32 tmpNumDynOffsets = 0;
-		dsArrayBase = 1 - dsArraySize;
-		dsArray[dsArraySize] = pixelDS->m_vkObjDescriptorSet->descriptorSet;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynamicOffsets + numDynOffsets, tmpNumDynOffsets, pipeline_info);
-		dsArraySize++;
-		numDynOffsets += tmpNumDynOffsets;
-	}
-	if (dsArraySize > 0)
-	{
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, dsArrayBase, dsArraySize, dsArray, numDynOffsets, dynamicOffsets);
-	}
-
-	// if (vertexDS && pixelDS)
-	// {
-	// 	// update vertex and pixel descriptor set in a single call to vkCmdBindDescriptorSets
-	// 	sint32 numDynOffsetsVS;
-	// 	sint32 numDynOffsetsPS;
-	// 	draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynamicOffsets, numDynOffsetsVS, pipeline_info);
-	// 	draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynamicOffsets + numDynOffsetsVS, numDynOffsetsPS, pipeline_info);
-	//
-	// 	VkDescriptorSet dsArray[2];
-	// 	dsArray[0] = vertexDS->m_vkObjDescriptorSet->descriptorSet;
-	// 	dsArray[1] = pixelDS->m_vkObjDescriptorSet->descriptorSet;
-	//
-	// 	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 0, 2, dsArray, numDynOffsetsVS + numDynOffsetsPS, dynamicOffsets);
-	// }
-	// else if (vertexDS)
-	// {
-	// 	sint32 numDynOffsets;
-	// 	draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, dynamicOffsets, numDynOffsets, pipeline_info);
-	// 	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 0, 1, &vertexDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	// }
-	// else if (pixelDS)
-	// {
-	// 	sint32 numDynOffsets;
-	// 	draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, dynamicOffsets, numDynOffsets, pipeline_info);
-	// 	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 1, 1, &pixelDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	// }
 	if (geometryDS)
-	{
-		sint32 numDynOffsets;
-		draw_prepareDynamicOffsetsForDescriptorSet(VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY, dynamicOffsets, numDynOffsets, pipeline_info);
-		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 2, 1, &geometryDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
-	}
+		stageUniformModifiedMask |= (1 << VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY);
+	draw_bindDescriptorSets(pipeline_info, vkObjPipeline->m_pipelineLayout, vertexDS, pixelDS, geometryDS, stageUniformModifiedMask);
 
 	// draw
 	MarkSampledTexturesUsed();

@@ -53,6 +53,7 @@ struct VkDescriptorSetInfo
 	// eviction of sets that are no longer used (VulkanRenderer::descriptorSets_evictUnused)
 	uint32 lastUsedFrame{ 0 };
 	uint32 trackIndex{ 0xFFFFFFFF };
+	uint64 lastMarkedCmdBufferId{ 0 }; // id + 1 of the last command buffer where list_referencedViews were marked used
 	uint8 statsNumDynUniformBuffers{ 0 };
 	uint8 statsNumStorageBuffers{ 0 };
 };
@@ -450,6 +451,17 @@ private:
 		bool blendConstantsValid{ false };
 		uint32 prevBlendConstants[4]{};
 
+		// bound graphics descriptor sets (for vkCmdBindDescriptorSets deduplication)
+		VkPipelineLayout boundDSPipelineLayout{ VK_NULL_HANDLE };
+		VkDescriptorSet boundDS[3]{ VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
+		uint8 boundDSNumDynOffsets[3]{ 0, 0, 0 };
+		uint32 boundDSDynOffsets[3][17]{};
+
+		void resetBoundDescriptorSets()
+		{
+			boundDSPipelineLayout = VK_NULL_HANDLE;
+		}
+
 		void resetCommandBufferState()
 		{
 			prevPolygonFrontOffsetU32 = 0xFFFFFFFF;
@@ -457,6 +469,7 @@ private:
 			prevPolygonFrontClampU32 = 0xFFFFFFFF;
 			blendConstantsValid = false;
 			currentPipeline = VK_NULL_HANDLE;
+			resetBoundDescriptorSets();
 			for (auto& itr : currentVertexBinding)
 			{
 				itr.offset = 0xFFFFFFFF;
@@ -657,6 +670,7 @@ private:
 	void draw_updateUniformBuffersDirectAccess(LatteDecompilerShader* shader, const uint32 uniformBufferRegOffset, LatteConst::ShaderType shaderType);
 
 	void draw_prepareDynamicOffsetsForDescriptorSet(uint32 shaderStageIndex, uint32* dynamicOffsets, sint32& numDynOffsets, const PipelineInfo* pipeline_info);
+	void draw_bindDescriptorSets(const PipelineInfo* pipeline_info, VkPipelineLayout pipelineLayout, VkDescriptorSetInfo* vertexDS, VkDescriptorSetInfo* pixelDS, VkDescriptorSetInfo* geometryDS, uint8 stageMask);
 	VkDescriptorSetInfo* draw_getOrCreateDescriptorSet(PipelineInfo* pipeline_info, LatteDecompilerShader* shader);
 	void draw_prepareDescriptorSets(PipelineInfo* pipeline_info, VkDescriptorSetInfo*& vertexDS, VkDescriptorSetInfo*& pixelDS, VkDescriptorSetInfo*& geometryDS);
 	void MarkSampledTexturesUsed();
