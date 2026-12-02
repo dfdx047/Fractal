@@ -31,7 +31,6 @@ public:
 	{
 		return m_vkrObjRenderPassNoDepthStore;
 	}
-	VKRObjectRenderPass* GetOrCreateClearRenderPassObj(uint8 colorClearMask, VkImageAspectFlags depthClearAspects, bool depthStoreNone);
 
 	// for KHR_dynamic_rendering
 	// dynamic rendering: skip the depth/stencil store of the next render pass (nothing will write them)
@@ -98,8 +97,6 @@ private:
 	VkDevice m_device;
 	VKRObjectRenderPass* m_vkrObjRenderPass{};
 	VKRObjectRenderPass* m_vkrObjRenderPassNoDepthStore{}; // same, without the depth/stencil store (null without depth or store op NONE)
-	VKRObjectRenderPass::AttachmentInfo_t m_attachmentInfo{};
-	std::unordered_map<uint32, VKRObjectRenderPass*> m_clearRenderPasses;
 	VKRObjectFramebuffer* m_vkrObjFramebuffer{};
 
 	VkExtent2D m_extend;

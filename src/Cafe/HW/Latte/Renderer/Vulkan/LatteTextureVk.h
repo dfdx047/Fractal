@@ -100,17 +100,6 @@ public:
 	bool m_isAlternateFormat{}; // true if host pixel format does not 1:1 match the emulated guest texture pixel format
 public:
 	bool m_isMutableFormat{}; // created with VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT
-	struct PendingClear
-	{
-		bool active{};
-		bool isDepth{};
-		uint32 slice{};
-		uint32 mip{};
-		VkImageAspectFlags depthAspect{};
-		VkClearColorValue color{};
-		float depth{};
-		uint32 stencil{};
-	} m_pendingClear{};
 private:
 private:
 	class VulkanRenderer* m_vkr{};

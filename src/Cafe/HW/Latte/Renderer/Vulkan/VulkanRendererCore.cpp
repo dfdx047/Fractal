@@ -1359,15 +1359,6 @@ bool s_syncOnNextDraw = false;
 void VulkanRenderer::draw_setRenderPass()
 {
 	CachedFBOVk* fboVk = m_state.activeFBO;
-	// Flush any deferred clears on textures sampled by this draw before deciding pass reuse or folding FBO clears.
-	if (!m_pendingClearTextures.empty())
-	{
-		for (VkDescriptorSetInfo* ds : { m_state.activeVertexDS, m_state.activeGeometryDS, m_state.activePixelDS })
-			if (ds)
-				for (LatteTextureViewVk* view : ds->list_referencedViews)
-					if (view->GetBaseImage()->m_pendingClear.active)
-						texture_flushPendingClear(view->GetBaseImage());
-	}
 	// note - vertex/geometry self dependency needs renderpass split
 
 	auto& currentSelfDependencyInfo = m_state.m_curRenderpassSelfDependencyInfo;
@@ -1446,69 +1437,6 @@ void VulkanRenderer::draw_setRenderPass()
 	if (m_state.descriptorSetsChanged)
 		sync_inputTexturesChanged();
 
-	// Fold matching full-attachment deferred clears directly into this render pass (LOAD_OP_CLEAR)
-	// to avoid separate clear passes and LOAD_OP_LOAD DRAM round-trips on TBDR GPUs.
-	uint8 clearColorMask = 0;
-	VkImageAspectFlags clearDepthAspects = 0;
-	VkClearValue clearValues[9]{};
-	uint32 clearValueCount = 0;
-	if (!m_pendingClearTextures.empty() && !m_featureControl.deviceExtensions.dynamic_rendering)
-	{
-		const VkExtent2D extend = fboVk->GetExtend();
-		uint32 attachIdx = 0;
-		for (int i = 0; i < 8; i++)
-		{
-			auto* view = static_cast<LatteTextureViewVk*>(fboVk->colorBuffer[i].texture);
-			if (!view)
-				continue;
-			LatteTextureVk* tex = view->GetBaseImage();
-			if (tex->m_pendingClear.active)
-			{
-				sint32 effW = 0, effH = 0;
-				tex->GetEffectiveSize(effW, effH, tex->m_pendingClear.mip);
-				if (!tex->m_pendingClear.isDepth &&
-					view->firstMip == (sint32)tex->m_pendingClear.mip && view->numMip == 1 &&
-					view->firstSlice == (sint32)tex->m_pendingClear.slice && view->numSlice == 1 &&
-					(uint32)effW == extend.width && (uint32)effH == extend.height)
-				{
-					clearColorMask |= (uint8)(1u << i);
-					clearValues[attachIdx].color = tex->m_pendingClear.color;
-					clearValueCount = attachIdx + 1;
-					texture_discardPendingClear(tex);
-				}
-				else
-				{
-					texture_flushPendingClear(tex);
-				}
-			}
-			attachIdx++;
-		}
-		if (auto* dview = static_cast<LatteTextureViewVk*>(fboVk->depthBuffer.texture))
-		{
-			LatteTextureVk* dtex = dview->GetBaseImage();
-			if (dtex->m_pendingClear.active)
-			{
-				sint32 effW = 0, effH = 0;
-				dtex->GetEffectiveSize(effW, effH, dtex->m_pendingClear.mip);
-				if (dtex->m_pendingClear.isDepth &&
-					dview->firstMip == (sint32)dtex->m_pendingClear.mip && dview->numMip == 1 &&
-					dview->firstSlice == (sint32)dtex->m_pendingClear.slice && dview->numSlice == 1 &&
-					(uint32)effW == extend.width && (uint32)effH == extend.height)
-				{
-					clearDepthAspects = dtex->m_pendingClear.depthAspect;
-					clearValues[attachIdx].depthStencil.depth = dtex->m_pendingClear.depth;
-					clearValues[attachIdx].depthStencil.stencil = dtex->m_pendingClear.stencil;
-					clearValueCount = attachIdx + 1;
-					texture_discardPendingClear(dtex);
-				}
-				else
-				{
-					texture_flushPendingClear(dtex);
-				}
-			}
-		}
-	}
-
 	sync_RenderPassLoadTextures(fboVk);
 	PassProfileBeginPass(fboVk);
 	for (LatteTexture* tex : fboVk->GetTextures())
@@ -1522,7 +1450,7 @@ void VulkanRenderer::draw_setRenderPass()
 	// Default auto (-1) enables this ONLY on ARM Mali (where VK_ATTACHMENT_STORE_OP_NONE avoids ~450-730 tile depth stores/s).
 	static const sint64 s_depthStoreNoneMode = PerfLog::Tunable("depth_store_none", -1);
 	const bool depthStoreNone = s_depthStoreNoneMode > 0 || (s_depthStoreNoneMode < 0 && m_isMali);
-	const bool canSkipDepthStore = depthStoreNone && fboVk->hasDepthBuffer() && clearDepthAspects == 0 &&
+	const bool canSkipDepthStore = depthStoreNone && fboVk->hasDepthBuffer() &&
 		(m_featureControl.deviceExtensions.dynamic_rendering || fboVk->GetRenderPassObjNoDepthStore());
 	m_state.renderPassDepthStoreNone = canSkipDepthStore && !fboVk->m_depthWrittenLastPass && !(draw_getCurrentWriteAspects(fboVk, nullptr) & kDepthStencil);
 	if (m_state.renderPassDepthStoreNone)
@@ -1537,9 +1465,7 @@ void VulkanRenderer::draw_setRenderPass()
 	}
 	else
 	{
-		if (clearColorMask != 0 || clearDepthAspects != 0)
-			vkObjRenderPass = fboVk->GetOrCreateClearRenderPassObj(clearColorMask, clearDepthAspects, m_state.renderPassDepthStoreNone);
-		else if (m_state.renderPassDepthStoreNone)
+		if (m_state.renderPassDepthStoreNone)
 			vkObjRenderPass = fboVk->GetRenderPassObjNoDepthStore();
 		VkRenderPass renderPass = vkObjRenderPass->m_renderPass;
 		VkFramebuffer framebuffer = vkObjFramebuffer->m_frameBuffer;
@@ -1551,15 +1477,14 @@ void VulkanRenderer::draw_setRenderPass()
 		renderPassInfo.framebuffer = framebuffer;
 		renderPassInfo.renderArea.offset = { 0, 0 };
 		renderPassInfo.renderArea.extent = extend;
-		renderPassInfo.clearValueCount = clearValueCount;
-		renderPassInfo.pClearValues = clearValueCount ? clearValues : nullptr;
+		renderPassInfo.clearValueCount = 0;
 		vkCmdBeginRenderPass(m_state.currentCommandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 	}
 
 	m_state.activeRenderpassFBO = fboVk;
-	m_state.renderPassWrittenAspects = clearDepthAspects | (clearColorMask ? VK_IMAGE_ASPECT_COLOR_BIT : 0);
+	m_state.renderPassWrittenAspects = 0;
 	m_state.renderPassDepthTested = false;
-	m_state.renderPassWrittenColorMask = clearColorMask;
+	m_state.renderPassWrittenColorMask = 0;
 	occlusionQuery_notifyRenderPassBegin();
 	if (UseAttachmentFeedbackLoop() && feedbackLoopAspect != m_state.feedbackLoopImageAspect)
 	{

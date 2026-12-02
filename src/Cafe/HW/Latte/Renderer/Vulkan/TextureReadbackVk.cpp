@@ -32,8 +32,6 @@ void LatteTextureReadbackInfoVk::StartTransfer()
 	cemu_assert(m_textureView);
 
 	auto* baseTexture = (LatteTextureVk*)m_textureView->baseTexture;
-	const auto renderer = VulkanRenderer::GetInstance();
-	renderer->texture_flushPendingClear(baseTexture);
 	baseTexture->GetImageObj()->flagForCurrentCommandBuffer();
 
 	cemu_assert_debug(m_textureView->baseTexture->dim != Latte::E_DIM::DIM_3D);
@@ -56,6 +54,7 @@ void LatteTextureReadbackInfoVk::StartTransfer()
 		region.bufferImageHeight = (region.bufferImageHeight + 3) & ~3u;
 	}
 
+	const auto renderer = VulkanRenderer::GetInstance();
 	renderer->draw_endRenderPass(PerfLog::RenderPassEnd::Readback);
 
 	renderer->barrier_image<VulkanRenderer::ANY_TRANSFER | VulkanRenderer::IMAGE_WRITE, VulkanRenderer::TRANSFER_READ>(baseTexture, region.imageSubresource, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);

@@ -191,10 +191,9 @@ public:
 
 public:
 	// depthStoreNone: depth/stencil use VK_ATTACHMENT_STORE_OP_NONE (compatible with the variant that stores them)
-	// depthClearAspects: depth/stencil aspects that use VK_ATTACHMENT_LOAD_OP_CLEAR
+	// depthClearAspects: depth/stencil aspects that use VK_ATTACHMENT_LOAD_OP_CLEAR (render passes that only clear)
 	// discardLoad: use VK_ATTACHMENT_LOAD_OP_DONT_CARE for color/depth when the pass overwrites the entire attachment
-	// colorClearMask: bitmask of color attachments (0..7) that use VK_ATTACHMENT_LOAD_OP_CLEAR
-	VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint32 colorAttachmentCount = Latte::GPU_LIMITS::NUM_COLOR_ATTACHMENTS, bool depthStoreNone = false, VkImageAspectFlags depthClearAspects = 0, bool discardLoad = false, uint8 colorClearMask = 0);
+	VKRObjectRenderPass(AttachmentInfo_t& attachmentInfo, sint32 colorAttachmentCount = Latte::GPU_LIMITS::NUM_COLOR_ATTACHMENTS, bool depthStoreNone = false, VkImageAspectFlags depthClearAspects = 0, bool discardLoad = false);
 	~VKRObjectRenderPass() override;
 	VkRenderPass m_renderPass{ VK_NULL_HANDLE };
 	VkFormat m_colorAttachmentFormat[Latte::GPU_LIMITS::NUM_COLOR_ATTACHMENTS];
