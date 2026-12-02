@@ -134,6 +134,8 @@ public:
 	[[nodiscard]] static bool ShaderPreventInfiniteLoopsEnabled();
 	[[nodiscard]] static bool FlushGPUCacheOnSwap();
 	[[nodiscard]] static bool ForceSamplerRoundToPrecision();
+	[[nodiscard]] static bool AlphaTestBias();
+	[[nodiscard]] static bool IsTekkenTagTournament2();
 
 private:
 	inline static bool s_setPathsCalled = false;

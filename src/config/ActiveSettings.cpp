@@ -256,7 +256,21 @@ bool ActiveSettings::ForceSamplerRoundToPrecision()
 		/* Adventure Time ETDBIDK (US) */ titleId == 0x0005000010144000 ||
 		/* DuckTales Remastered (EU) */ titleId == 0x0005000010129200 ||
 		/* DuckTales Remastered (US) */ titleId == 0x0005000010129000;
-	return false;
+}
+
+bool ActiveSettings::IsTekkenTagTournament2()
+{
+	const uint64 titleId = CafeSystem::GetForegroundTitleId();
+	return
+		/* Tekken Tag Tournament 2 (JP) */ titleId == 0x0005000010100600 ||
+		/* Tekken Tag Tournament 2 (EU) */ titleId == 0x000500001010F800 ||
+		/* Tekken Tag Tournament 2 (US) */ titleId == 0x0005000010110000;
+}
+
+bool ActiveSettings::AlphaTestBias()
+{
+	// Tekken Tag Tournament 2 alpha-tests pixels with >= 1.0 against interpolated varyings that can arrive as 0.9999999...
+	return IsTekkenTagTournament2();
 }
 
 fs::path ActiveSettings::GetMlcPath()

@@ -3345,6 +3345,11 @@ void _emitExportCode(LatteDecompilerShaderContext* shaderContext, LatteDecompile
 						break;
 					}
 					src->add(" uf_alphaTestRef");
+					if (alphaTestFunc == Latte::E_COMPAREFUNC::GEQUAL && ActiveSettings::AlphaTestBias())
+					{
+						// Tekken Tag 2 matches interpolated varying values against >= 1.0, which can arrive slightly below 1.0 due to interpolation rounding
+						src->add("-0.0000001");
+					}
 					src->add(") == false) discard;" _CRLF);
 				}
 				// pixel color output

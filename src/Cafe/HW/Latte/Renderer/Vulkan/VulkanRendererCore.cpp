@@ -1,5 +1,6 @@
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "config/ActiveSettings.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.h"
@@ -207,6 +208,13 @@ bool VulkanRenderer::IsAsyncPipelineAllowed(uint32 numIndices)
 	// streamout (transform feedback) drawcalls produce data that later drawcalls or the CPU consume (GPGPU jobs in Watch Dogs), skipping one loses it
 	if (LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0)
 		return false;
+
+	if (ActiveSettings::IsTekkenTagTournament2())
+	{
+		// Tekken Tag Tournament 2 uses on-GPU texture compression quads with depth attached but Z disabled
+		if (numIndices <= 6 && currentFBO->hasDepthBuffer() && !LatteGPUState.contextNew.DB_DEPTH_CONTROL.get_Z_ENABLE())
+			return false;
+	}
 
 	if (fboExtend.width == 1600 && fboExtend.height == 1600)
 		return false; // Splatoon ink mechanics use 1600x1600 R8 and R8G8 framebuffers, this resolution is rare enough that we can just blacklist it globally
