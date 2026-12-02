@@ -918,9 +918,19 @@ namespace PerfLog
 				const size_t eq = line.find('=');
 				if (eq == std::string::npos || line.empty() || line[0] == '#')
 					continue;
+				std::string key = line.substr(0, eq);
+				while (!key.empty() && (key.back() == ' ' || key.back() == '\t'))
+					key.pop_back();
+				size_t start = 0;
+				while (start < key.size() && (key[start] == ' ' || key[start] == '\t'))
+					start++;
+				if (start > 0)
+					key.erase(0, start);
+				if (key.empty() || key[0] == '#')
+					continue;
 				try
 				{
-					s_values[line.substr(0, eq)] = std::stoll(line.substr(eq + 1));
+					s_values[key] = std::stoll(line.substr(eq + 1));
 				}
 				catch (...)
 				{
