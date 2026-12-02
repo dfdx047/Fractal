@@ -2318,6 +2318,11 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 			cemu_assert_debug(false);
 		}
 #endif
+		if (!m_state.activeVertexDS || (pixelShader && !m_state.activePixelDS) || (geometryShader && !m_state.activeGeometryDS)) [[unlikely]]
+		{
+			draw_prepareDescriptorSets(pipeline_info, m_state.activeVertexDS, m_state.activePixelDS, m_state.activeGeometryDS);
+			m_state.descriptorSetsChanged = true;
+		}
 	}
 
 	auto vkObjPipeline = pipeline_info->m_vkrObjPipeline;

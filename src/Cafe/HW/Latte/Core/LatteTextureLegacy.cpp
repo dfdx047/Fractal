@@ -185,7 +185,10 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
 			// view not found, create a new mapping which will also create a new texture if necessary
 			textureView = LatteTexture_CreateMapping(physAddr, physMipAddr, width, height, depth, pitch, tileMode, swizzle, viewFirstMip, viewNumMips, viewFirstSlice, viewNumSlices, format, dim, dim, isDepthSampler);
 			if (textureView == nullptr)
+			{
+				g_renderer->texture_setLatteTexture(nullptr, textureIndex + glBackendBaseTexUnit);
 				continue;
+			}
 			LatteGPUState.repeatTextureInitialization = true;
 		}
 

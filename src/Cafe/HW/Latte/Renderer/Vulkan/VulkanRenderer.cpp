@@ -4661,6 +4661,26 @@ void VulkanRenderer::descriptorSets_track(VkDescriptorSetInfo* dsInfo)
 
 void VulkanRenderer::descriptorSets_untrack(VkDescriptorSetInfo* dsInfo)
 {
+	if (m_state.activeVertexDS == dsInfo)
+	{
+		m_state.activeVertexDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+	if (m_state.activePixelDS == dsInfo)
+	{
+		m_state.activePixelDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+	if (m_state.activeGeometryDS == dsInfo)
+	{
+		m_state.activeGeometryDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+	if (m_state.selfDepCopyPixelDS == dsInfo)
+	{
+		m_state.selfDepCopyPixelDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
 	const uint32 index = dsInfo->trackIndex;
 	if (index >= m_trackedDescriptorSets.size() || m_trackedDescriptorSets[index] != dsInfo)
 		return;
@@ -5003,6 +5023,31 @@ LatteTexture* VulkanRenderer::texture_createTextureEx(Latte::E_DIM dim, MPTR phy
 void VulkanRenderer::texture_setLatteTexture(LatteTextureView* textureView, uint32 textureUnit)
 {
 	m_state.boundTexture[textureUnit] = static_cast<LatteTextureViewVk*>(textureView);
+}
+
+void VulkanRenderer::texture_notifyViewDeleted(LatteTextureViewVk* view)
+{
+	for (auto& bound : m_state.boundTexture)
+	{
+		if (bound == view)
+		{
+			bound = nullptr;
+			m_state.descriptorSetsChanged = true;
+		}
+	}
+	for (sint32 k = 0; k < m_state.dsViewSubstCount; )
+	{
+		if (m_state.dsViewSubstFrom[k] == view || m_state.dsViewSubstTo[k] == view)
+		{
+			m_state.dsViewSubstCount--;
+			m_state.dsViewSubstFrom[k] = m_state.dsViewSubstFrom[m_state.dsViewSubstCount];
+			m_state.dsViewSubstTo[k] = m_state.dsViewSubstTo[m_state.dsViewSubstCount];
+		}
+		else
+		{
+			k++;
+		}
+	}
 }
 
 // bytes per texel of uncompressed color formats, 0 for anything else
