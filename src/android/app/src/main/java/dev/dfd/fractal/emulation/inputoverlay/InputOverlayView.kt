@@ -127,6 +127,14 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
     /** Button each pointer id is holding, null when none. */
     private val pointerButtons = arrayOfNulls<Button>(MAX_POINTER_ID)
 
+    /**
+     * When true (single-screen play), touches outside every control are kept by this view and forwarded
+     * to the main canvas touch handler, so a finger landing outside a button never prevents a second
+     * finger from pressing buttons on the overlay.
+     */
+    var passthroughToMainSurface: Boolean = false
+    private var passthroughPointerId: Int = -1
+
     /** How many overlay sources hold each native button, so combos and buttons can overlap. */
     private val nativePressCounts = IntArray(MAX_NATIVE_BUTTON_ID)
 
@@ -469,6 +477,10 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
         if (isTicking) {
             Choreographer.getInstance().removeFrameCallback(this)
             isTicking = false
+        }
+        if (passthroughPointerId != -1) {
+            passthroughPointerId = -1
+            NativeInput.onTouchUp(0, 0, true)
         }
         pointerButtons.fill(null)
         for (input in inputs) input.resetInput()
@@ -818,6 +830,13 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
         return null
     }
 
+    private fun isOwnedByPointerInput(pointerId: Int): Boolean {
+        for (i in 0 until pointerInputs.size) {
+            if (pointerInputs[i].ownsPointer(pointerId)) return true
+        }
+        return false
+    }
+
     private fun onPlayTouch(event: MotionEvent): Boolean {
         val now = System.nanoTime()
         var handled = false
@@ -828,12 +847,21 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
                 }
                 val index = event.actionIndex
                 val pointerId = event.getPointerId(index)
-                val button = buttonAt(event.getX(index), event.getY(index))
-                if (button != null && pointerId < MAX_POINTER_ID) {
+                val x = event.getX(index)
+                val y = event.getY(index)
+                val button = buttonAt(x, y)
+                if (button != null && pointerId in 0 until MAX_POINTER_ID) {
                     pointerButtons[pointerId]?.pointerUp(now)
                     pointerButtons[pointerId] = button
                     button.pointerDown(now)
                     vibrate()
+                    handled = true
+                } else if (passthroughToMainSurface) {
+                    if (passthroughPointerId == -1) {
+                        passthroughPointerId = pointerId
+                        NativeInput.onTouchDown(x.toInt(), y.toInt(), true)
+                    }
+                    // keep ownership of the gesture so additional fingers still reach the overlay
                     handled = true
                 }
             }
@@ -842,15 +870,25 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
                 for (i in 0 until pointerInputs.size) {
                     if (pointerInputs[i].onTouch(event)) handled = true
                 }
+                if (passthroughPointerId != -1) {
+                    val idx = event.findPointerIndex(passthroughPointerId)
+                    if (idx >= 0) {
+                        NativeInput.onTouchMove(event.getX(idx).toInt(), event.getY(idx).toInt(), true)
+                    }
+                }
                 if (!settings.slideBetweenButtons) return handled
                 for (i in 0 until event.pointerCount) {
                     val pointerId = event.getPointerId(i)
-                    if (pointerId >= MAX_POINTER_ID) continue
-                    val current = pointerButtons[pointerId] ?: continue
+                    if (pointerId !in 0 until MAX_POINTER_ID || isOwnedByPointerInput(pointerId)) continue
+                    val current = pointerButtons[pointerId]
                     val hovered = buttonAt(event.getX(i), event.getY(i))
                     // leaving every button keeps the last one held: the finger may just drift
                     if (hovered == null || hovered === current) continue
-                    current.pointerUp(now)
+                    if (pointerId == passthroughPointerId) {
+                        passthroughPointerId = -1
+                        NativeInput.onTouchUp(event.getX(i).toInt(), event.getY(i).toInt(), true)
+                    }
+                    current?.pointerUp(now)
                     pointerButtons[pointerId] = hovered
                     hovered.pointerDown(now)
                     vibrate()
@@ -862,14 +900,20 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
                 for (i in 0 until pointerInputs.size) {
                     if (pointerInputs[i].onTouch(event)) handled = true
                 }
-                val pointerId = event.getPointerId(event.actionIndex)
-                if (pointerId < MAX_POINTER_ID) {
+                val index = event.actionIndex
+                val pointerId = event.getPointerId(index)
+                if (pointerId in 0 until MAX_POINTER_ID) {
                     val button = pointerButtons[pointerId]
                     if (button != null) {
                         pointerButtons[pointerId] = null
                         button.pointerUp(now)
                         handled = true
                     }
+                }
+                if (pointerId == passthroughPointerId) {
+                    passthroughPointerId = -1
+                    NativeInput.onTouchUp(event.getX(index).toInt(), event.getY(index).toInt(), true)
+                    handled = true
                 }
             }
 
@@ -879,6 +923,10 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
                     val button = pointerButtons[id] ?: continue
                     pointerButtons[id] = null
                     button.pointerUp(now)
+                }
+                if (passthroughPointerId != -1) {
+                    passthroughPointerId = -1
+                    NativeInput.onTouchUp(0, 0, true)
                 }
                 handled = true
             }
@@ -1261,6 +1309,7 @@ fun InputOverlaySurface(
     controller: InputOverlayController,
     palette: OverlayPalette,
     modifier: Modifier = Modifier.fillMaxSize(),
+    passthroughToMainSurface: Boolean = false,
     onLegacyLayout: (width: Int, height: Int) -> Unit = { _, _ -> },
     onShortcut: (HotkeyAction) -> Unit = {},
     onInputMoved: (OverlayTarget, NormalizedRect, Boolean) -> Unit = { _, _, _ -> },
@@ -1272,6 +1321,7 @@ fun InputOverlaySurface(
             InputOverlayView(context).apply {
                 this.forcedControllerType = forcedControllerType
                 this.controller = controller
+                this.passthroughToMainSurface = passthroughToMainSurface
                 onLegacyLayoutListener = onLegacyLayout
                 onShortcutListener = onShortcut
                 onInputMovedListener = onInputMoved
@@ -1284,6 +1334,7 @@ fun InputOverlaySurface(
         update = { view ->
             if (view.controller !== controller) view.controller = controller
             view.forcedControllerType = forcedControllerType
+            view.passthroughToMainSurface = passthroughToMainSurface
             view.onLegacyLayoutListener = onLegacyLayout
             view.onShortcutListener = onShortcut
             view.onInputMovedListener = onInputMoved

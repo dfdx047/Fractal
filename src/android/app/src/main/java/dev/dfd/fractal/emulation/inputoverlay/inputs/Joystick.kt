@@ -161,6 +161,8 @@ class Joystick(
         updateState(false, 0f, 0f)
     }
 
+    override fun ownsPointer(pointerId: Int): Boolean = currentPointerId == pointerId
+
     override fun resetInput() = release()
 
     override fun draw(canvas: Canvas) {

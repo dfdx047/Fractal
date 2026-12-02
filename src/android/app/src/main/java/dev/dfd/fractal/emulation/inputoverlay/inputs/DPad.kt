@@ -192,6 +192,8 @@ class DPad(
         return false
     }
 
+    override fun ownsPointer(pointerId: Int): Boolean = currentPointerId == pointerId
+
     override fun resetInput() {
         currentPointerId = -1
         updateState(NONE)

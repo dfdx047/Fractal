@@ -19,11 +19,12 @@ class CanvasOnTouchListener(val isTV: Boolean) : View.OnTouchListener {
         val y = event.getY(pointerIndex).toInt()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                currentPointerId = pointerId
                 NativeInput.onTouchDown(x, y, isTV)
                 return true
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 currentPointerId = -1
                 NativeInput.onTouchUp(x, y, isTV)
                 return true

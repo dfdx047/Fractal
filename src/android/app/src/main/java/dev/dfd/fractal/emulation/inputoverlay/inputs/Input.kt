@@ -66,6 +66,9 @@ abstract class Input protected constructor(alpha: Int) {
      */
     open fun onTouch(event: MotionEvent): Boolean = false
 
+    /** Whether this input currently owns [pointerId]. */
+    open fun ownsPointer(pointerId: Int): Boolean = false
+
     fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
         rect.set(left, top, right, bottom)
         configure()
