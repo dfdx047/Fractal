@@ -848,6 +848,16 @@ private:
 	{
 		return m_bufferCacheMapped && size > 0 && !m_bufferCacheDirectBlocked && bufferCache_isRangeIdle(bufferOffset, size);
 	}
+	uint8* bufferCache_tryMapDirect(uint32 bufferOffset, uint32 size) override
+	{
+		static const bool s_unsafe = PerfLog::Tunable("upload_unsafe", 0) != 0;
+		if (m_bufferCacheMapped && size > 0 && (s_unsafe || (!m_bufferCacheDirectBlocked && bufferCache_isRangeIdle(bufferOffset, size))))
+		{
+			PerfLog::BufferUploadDirect();
+			return m_bufferCacheMapped + bufferOffset;
+		}
+		return nullptr;
+	}
 	VkBuffer m_importedMem = VK_NULL_HANDLE;
 	VkDeviceMemory m_importedMemMemory = VK_NULL_HANDLE;
 	MPTR m_importedMemBaseAddress = 0;

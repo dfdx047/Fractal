@@ -1354,15 +1354,29 @@ private:
 			return;
 		// make sure uploaded pages and hashes match
 		uint32 numPages = lastPagePlusOne - firstPage;
+		const uint32 uploadSize = uploadRangeEnd - uploadRangeBegin;
+		const uint32 dstOffset = getBufferOffset(uploadRangeBegin);
+		const uint8* srcBase = memory_getPointerFromPhysicalOffset(uploadRangeBegin);
+		static const bool s_directCopy = PerfLog::Tunable("bufcache_direct_copy", 1) != 0;
+		if (s_directCopy)
+		{
+			if (uint8* directDst = g_renderer->bufferCache_tryMapDirect(dstOffset, uploadSize))
+			{
+				for (uint32 i = 0; i < numPages; i++)
+				{
+					m_pageInfo[firstPage + i].hash = copyAndHashPage(directDst + i * CACHE_PAGE_SIZE, srcBase + i * CACHE_PAGE_SIZE);
+				}
+				return;
+			}
+		}
 		if (s_pageUploadBuffer.size() < (numPages * CACHE_PAGE_SIZE))
 			s_pageUploadBuffer.resize(numPages * CACHE_PAGE_SIZE);
-		const uint8* srcBase = memory_getPointerFromPhysicalOffset(uploadRangeBegin);
 		uint8* dstBase = s_pageUploadBuffer.data();
 		for (uint32 i = 0; i < numPages; i++)
 		{
 			m_pageInfo[firstPage + i].hash = copyAndHashPage(dstBase + i * CACHE_PAGE_SIZE, srcBase + i * CACHE_PAGE_SIZE);
 		}
-		g_renderer->bufferCache_upload(s_pageUploadBuffer.data(), uploadRangeEnd - uploadRangeBegin, getBufferOffset(uploadRangeBegin));
+		g_renderer->bufferCache_upload(s_pageUploadBuffer.data(), uploadSize, dstOffset);
 	}
 
 	// upload only non-streamout data of a single page

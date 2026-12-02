@@ -150,6 +150,7 @@ public:
 	// whether baseTexture can be accessed through a view of viewFormat. Otherwise a separate texture is created and synchronized by copies
 	virtual bool texture_isViewFormatCompatible(class LatteTexture* baseTexture, Latte::E_GX2SURFFMT viewFormat, bool isDepth) { return true; }
 	virtual bool bufferCache_canWriteDirect(uint32 bufferOffset, uint32 size) const { return false; } // an upload to this range would be a host write that ends no render pass
+	virtual uint8* bufferCache_tryMapDirect(uint32 bufferOffset, uint32 size) { return nullptr; } // returns mapped pointer when range is idle for single-pass copy+hash
 	virtual void bufferCache_copyStreamoutToMainBuffer(uint32 srcOffset, uint32 dstOffset, uint32 size) = 0;
 
 	struct BindBufferParam
