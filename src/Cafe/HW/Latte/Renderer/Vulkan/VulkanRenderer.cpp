@@ -4252,8 +4252,9 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 
 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
 
-	// restore viewport
+	// restore viewport and scissor
 	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &m_state.currentViewport);
+	vkCmdSetScissor(m_state.currentCommandBuffer, 0, 1, &m_state.currentScissorRect);
 
 	// mark current swapchain image as well defined
 	chainInfo.hasDefinedSwapchainImage = true;
@@ -4565,6 +4566,11 @@ void VulkanRenderer::renderTarget_setScissor(sint32 scissorX, sint32 scissorY, s
 		scissorWidth = std::min(scissorWidth, 1);
 		scissorHeight = std::min(scissorHeight, 1);
 	}
+	if (m_state.currentScissorRect.offset.x == scissorX &&
+		m_state.currentScissorRect.offset.y == scissorY &&
+		m_state.currentScissorRect.extent.width == (uint32)scissorWidth &&
+		m_state.currentScissorRect.extent.height == (uint32)scissorHeight)
+		return;
 	m_state.currentScissorRect.offset.x = scissorX;
 	m_state.currentScissorRect.offset.y = scissorY;
 	m_state.currentScissorRect.extent.width = scissorWidth;
@@ -5532,16 +5538,33 @@ void VulkanRenderer::streamout_flushReadbacks()
 void VulkanRenderer::buffer_bindVertexBuffers(std::span<BindBufferParam> bindings)
 {
 	cemu_assert_debug(!m_useHostMemoryForCache);
-	VkBuffer buffer = m_bufferCache;
+	VkBuffer buffers[Latte::GPU_LIMITS::NUM_VERTEX_BUFFERS];
+	VkDeviceSize offsets[Latte::GPU_LIMITS::NUM_VERTEX_BUFFERS];
+	uint32 runFirst = 0;
+	uint32 runCount = 0;
+	auto flushRun = [&]()
+	{
+		if (runCount > 0)
+		{
+			vkCmdBindVertexBuffers(m_state.currentCommandBuffer, runFirst, runCount, buffers, offsets);
+			runCount = 0;
+		}
+	};
 	for (auto& binding : bindings)
 	{
 		m_soReadVB[binding.index] = {binding.bindOffset, binding.bindSize};
 		if (m_state.currentVertexBinding[binding.index].offset == binding.bindOffset)
 			continue;
 		m_state.currentVertexBinding[binding.index].offset = binding.bindOffset;
-		VkDeviceSize bindOffset = binding.bindOffset;
-		vkCmdBindVertexBuffers(m_state.currentCommandBuffer, binding.index, 1, &buffer, &bindOffset);
+		if (runCount > 0 && binding.index != runFirst + runCount)
+			flushRun();
+		if (runCount == 0)
+			runFirst = binding.index;
+		buffers[runCount] = m_bufferCache;
+		offsets[runCount] = binding.bindOffset;
+		runCount++;
 	}
+	flushRun();
 }
 
 void VulkanRenderer::buffer_bindVertexStrideWorkaroundBuffer(VkBuffer fixedBuffer, uint32 offset, uint32 bufferIndex, uint32 size)
