@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,13 +51,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.dfd.fractal.common.settings.AppSettingsStore
+import dev.dfd.fractal.common.settings.CarouselStyle
 import dev.dfd.fractal.common.settings.GuiSettings
 import dev.dfd.fractal.common.settings.LibraryView
 import dev.dfd.fractal.common.ui.fractal.focusRing
@@ -374,6 +382,163 @@ fun LibraryViewPicker(current: LibraryView, onSelect: (LibraryView) -> Unit) {
                 }
             }
         }
+    }
+}
+
+fun carouselStyleName(style: CarouselStyle) = when (style) {
+    CarouselStyle.FROSTED_STACK -> tr("Frosted 3D stack")
+    CarouselStyle.HEAVY_FROST -> tr("Heavy frosted glass")
+    CarouselStyle.FROSTED_FLAT -> tr("Frosted flat")
+    CarouselStyle.COVERFLOW_3D -> tr("Sharp 3D stack")
+    CarouselStyle.CLASSIC_FLAT -> tr("Classic flat")
+    CarouselStyle.MINIMAL_SPOTLIGHT -> tr("Minimal spotlight")
+}
+
+private fun carouselStyleDescription(style: CarouselStyle) = when (style) {
+    CarouselStyle.FROSTED_STACK -> tr("Xbox 360 stacked covers with frosted glass blur")
+    CarouselStyle.HEAVY_FROST -> tr("Strong milky frosted glass over side covers")
+    CarouselStyle.FROSTED_FLAT -> tr("Flat covers side by side with frosted glass blur")
+    CarouselStyle.COVERFLOW_3D -> tr("3D stacked covers without blur, crisp side art")
+    CarouselStyle.CLASSIC_FLAT -> tr("Original carousel: larger center cover, dimmed sides")
+    CarouselStyle.MINIMAL_SPOTLIGHT -> tr("Clean flat strip with subtle highlight and glow")
+}
+
+@Composable
+fun CarouselStylePicker(current: CarouselStyle, onSelect: (CarouselStyle) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / 155.dp).toInt().coerceIn(2, 3)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CarouselStyle.entries.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { style ->
+                        PickerTile(
+                            selected = style == current,
+                            onClick = { onSelect(style) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                CarouselStyleSwatch(style, Modifier.fillMaxWidth().height(64.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    carouselStyleName(style),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = FractalTheme.colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    carouselStyleDescription(style),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FractalTheme.colors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** Miniature preview of a carousel cover style: center hero cover + left/right neighbor covers. */
+@Composable
+private fun CarouselStyleSwatch(style: CarouselStyle, modifier: Modifier) {
+    val colors = FractalTheme.colors
+    val coverShape = FractalTheme.shapes.chip
+    val stacked = style == CarouselStyle.FROSTED_STACK ||
+        style == CarouselStyle.HEAVY_FROST ||
+        style == CarouselStyle.COVERFLOW_3D
+    val frosted = style == CarouselStyle.FROSTED_STACK ||
+        style == CarouselStyle.HEAVY_FROST ||
+        style == CarouselStyle.FROSTED_FLAT
+    val heavyFrost = style == CarouselStyle.HEAVY_FROST
+    val sideOffset = if (stacked) 24.dp else 36.dp
+    val sideTilt = when (style) {
+        CarouselStyle.FROSTED_STACK -> 14f
+        CarouselStyle.HEAVY_FROST -> 10f
+        CarouselStyle.COVERFLOW_3D -> 18f
+        else -> 0f
+    }
+    val sideSize = if (style == CarouselStyle.CLASSIC_FLAT) 24.dp else 30.dp
+    val sideAlpha = when (style) {
+        CarouselStyle.CLASSIC_FLAT -> 1f
+        CarouselStyle.MINIMAL_SPOTLIGHT -> 0.85f
+        else -> 0.82f
+    }
+
+    Box(
+        modifier
+            .clip(FractalTheme.shapes.chip)
+            .background(colors.background.copy(alpha = 0.85f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Left & right side covers
+        listOf(-1, 1).forEach { dir ->
+            Box(
+                Modifier
+                    .offset(x = sideOffset * dir)
+                    .size(sideSize)
+                    .graphicsLayer {
+                        alpha = sideAlpha
+                        rotationY = -dir * sideTilt
+                    }
+                    .clip(coverShape)
+                    .border(
+                        width = if (heavyFrost) 1.dp else 0.75.dp,
+                        color = Color.White.copy(alpha = if (heavyFrost) 0.50f else 0.22f),
+                        shape = coverShape,
+                    ),
+            ) {
+                // Vivid mini cover gradient so blur/frosted veil is immediately visible in the swatch
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (frosted) Modifier.blur(if (heavyFrost) 5.dp else 3.dp) else Modifier)
+                        .background(
+                            Brush.linearGradient(
+                                if (dir < 0) listOf(Color(0xFF00C8FF), Color(0xFF6A3CFF))
+                                else listOf(Color(0xFFF97316), Color(0xFFFF2D95))
+                            )
+                        )
+                )
+                if (frosted) {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Color.White.copy(alpha = if (heavyFrost) 0.34f else 0.16f)
+                        )
+                    )
+                } else if (style == CarouselStyle.CLASSIC_FLAT || style == CarouselStyle.COVERFLOW_3D) {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Color.Black.copy(alpha = if (style == CarouselStyle.CLASSIC_FLAT) 0.40f else 0.22f)
+                        )
+                    )
+                }
+            }
+        }
+        // Center active cover
+        Box(
+            Modifier
+                .zIndex(2f)
+                .size(38.dp)
+                .clip(coverShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(colors.accent, Color(0xFF6A3CFF))
+                    )
+                )
+                .border(
+                    width = 1.5.dp,
+                    color = if (style == CarouselStyle.CLASSIC_FLAT) colors.accent else Color.White.copy(alpha = 0.85f),
+                    shape = coverShape,
+                )
+        )
     }
 }
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.dfd.fractal.common.settings.GuiSettings
+import dev.dfd.fractal.common.settings.usesFrostedGlass
 import dev.dfd.fractal.common.ui.components.FractalAlertDialog
 import dev.dfd.fractal.common.ui.components.Slider
 import dev.dfd.fractal.common.ui.fractal.FractalButton
@@ -192,7 +193,9 @@ fun GlassTuningControls(
     gui: GuiSettings,
     onUpdate: ((GuiSettings) -> GuiSettings) -> Unit,
 ) {
-    if (gui.theme != FractalThemeId.LIQUID_GLASS && gui.theme != FractalThemeId.BLUR) return
+    val showForTheme = gui.theme == FractalThemeId.LIQUID_GLASS || gui.theme == FractalThemeId.BLUR
+    val showForCarousel = gui.carouselStyle.usesFrostedGlass
+    if (!showForTheme && !showForCarousel) return
     SectionTitle(tr("Glass and blur"))
     Slider(
         label = tr("Blur intensity"),
@@ -235,6 +238,13 @@ fun AppearanceScreen(navigateBack: () -> Unit) {
         GlassTuningControls(gui) { block -> update(block) }
         SectionTitle(tr("Library view"))
         LibraryViewPicker(gui.libraryView) { view -> update { it.copy(libraryView = view) } }
+        SectionTitle(tr("Carousel cover style"))
+        CarouselStylePicker(gui.carouselStyle) { style -> update { it.copy(carouselStyle = style) } }
+        SettingToggle(
+            tr("Game art backdrop"),
+            tr("Show the focused game's blurred art behind the carousel covers"),
+            gui.carouselBackdropArt,
+        ) { on -> update { it.copy(carouselBackdropArt = on) } }
         SectionTitle(tr("Wallpaper"))
         WallpaperPicker(
             current = gui.wallpaper ?: tokens.defaultWallpaper,

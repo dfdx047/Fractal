@@ -8,8 +8,17 @@ import kotlinx.serialization.Serializable
 @Serializable
 object AboutCemuRoute
 
+@Serializable
+object AboutLibrariesRoute
+
 fun NavGraphBuilder.aboutCemuNavigation(navController: NavHostController) {
     screen<AboutCemuRoute> {
-        AboutCemuScreen { navController.popBackStack() }
+        AboutCemuScreen(
+            navigateBack = { navController.popBackStack() },
+            goToLibraries = { navController.navigate(AboutLibrariesRoute) },
+        )
+    }
+    screen<AboutLibrariesRoute> {
+        AboutLibrariesScreen(navigateBack = { navController.popBackStack() })
     }
 }

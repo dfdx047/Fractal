@@ -65,3 +65,6 @@ CLAUDE.local.md
 
 # menu music and sound effects (licensed files, not redistributable): put them here locally before building
 src/android/app/src/main/assets/sounds/
+
+# local generated APKs (kept outside git)
+APK/

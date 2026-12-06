@@ -3862,3 +3862,72 @@ msgstr "Vermelho"
 
 msgid "Theme default"
 msgstr "Padrão do tema"
+
+msgid "Wii U emulator for Android"
+msgstr "Emulador de Wii U para Android"
+
+msgid "Based on Cemu and on the Cemu Android port by SSimco. Not affiliated with Nintendo."
+msgstr "Baseado no Cemu e no port do Cemu para Android de SSimco. Sem vínculo com a Nintendo."
+
+msgid "Community & links"
+msgstr "Comunidade e links"
+
+msgid "Official server"
+msgstr "Servidor oficial"
+
+msgid "Support the project"
+msgstr "Apoiar o projeto"
+
+msgid "Credits & licenses"
+msgstr "Créditos e licenças"
+
+msgid "Libraries & legal notices"
+msgstr "Bibliotecas e avisos legais"
+
+msgid "Original authors, disclaimer and open-source licenses"
+msgstr "Autores originais, aviso legal e licenças de código aberto"
+
+msgid "Carousel cover style"
+msgstr "Estilo das capas no carrossel"
+
+msgid "Game art backdrop"
+msgstr "Arte do jogo ao fundo"
+
+msgid "Show the focused game's blurred art behind the carousel covers"
+msgstr "Mostra a arte desfocada do jogo em foco atrás das capas do carrossel"
+
+msgid "Frosted 3D stack"
+msgstr "Pilha 3D fosca"
+
+msgid "Heavy frosted glass"
+msgstr "Vidro jateado intenso"
+
+msgid "Frosted flat"
+msgstr "Plano fosco"
+
+msgid "Sharp 3D stack"
+msgstr "Pilha 3D nítida"
+
+msgid "Classic flat"
+msgstr "Clássico plano"
+
+msgid "Minimal spotlight"
+msgstr "Destaque limpo"
+
+msgid "Xbox 360 stacked covers with frosted glass blur"
+msgstr "Capas empilhadas estilo Xbox 360 com vidro fosco"
+
+msgid "Strong milky frosted glass over side covers"
+msgstr "Vidro jateado intenso sobre as capas laterais"
+
+msgid "Flat covers side by side with frosted glass blur"
+msgstr "Capas lado a lado com efeito de vidro fosco"
+
+msgid "3D stacked covers without blur, crisp side art"
+msgstr "Capas empilhadas em 3D sem desfoque, arte nítida"
+
+msgid "Original carousel: larger center cover, dimmed sides"
+msgstr "Carrossel original: capa central maior e laterais escurecidas"
+
+msgid "Clean flat strip with subtle highlight and glow"
+msgstr "Faixa plana limpa com realce e brilho suaves"

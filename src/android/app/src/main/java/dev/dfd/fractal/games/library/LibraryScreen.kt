@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dfd.fractal.common.settings.AppSettingsStore
+import dev.dfd.fractal.common.settings.CarouselStyle
 import dev.dfd.fractal.common.settings.LibrarySort
 import dev.dfd.fractal.common.settings.LibraryView
 import dev.dfd.fractal.common.ui.components.LocalFocusedGameArt
@@ -227,7 +228,10 @@ fun LibraryScreen(
         viewModel.setFilterText("")
     }
 
-    val carouselBackdrop = view == LibraryView.CAROUSEL && selected != null && tokens.background != BackgroundKind.GAME_ART
+    val carouselBackdrop = view == LibraryView.CAROUSEL &&
+        selected != null &&
+        (gui?.carouselBackdropArt ?: true) &&
+        tokens.background != BackgroundKind.GAME_ART
     // Even in Material You light mode, the Carousel blurred game-art backdrop is dark behind the status bar
     SyncSystemBars(darkBackdrop = tokens.isDark || carouselBackdrop, darkNavBar = tokens.isDark || carouselBackdrop)
     val isGlassTheme = tokens.id == FractalThemeId.LIQUID_GLASS || tokens.id == FractalThemeId.BLUR
@@ -310,7 +314,17 @@ fun LibraryScreen(
 
                     else -> when (view) {
                         LibraryView.GRID -> LibraryGrid(games, selected, actions, entryFocus, padding)
-                        LibraryView.CAROUSEL -> LibraryCarousel(games, selected, actions, entryFocus, padding)
+                        LibraryView.CAROUSEL -> LibraryCarousel(
+                            games = games,
+                            selected = selected,
+                            actions = actions,
+                            entryFocus = entryFocus,
+                            contentPadding = padding,
+                            style = gui?.carouselStyle ?: CarouselStyle.FROSTED_STACK,
+                            glassBlurIntensity = gui?.glassBlurIntensity ?: 60,
+                            glassTransparency = gui?.glassTransparency ?: 70,
+                            darkBackdrop = carouselBackdrop || tokens.background == BackgroundKind.GAME_ART,
+                        )
                         LibraryView.LIST -> LibraryList(games, selected, actions, entryFocus, padding)
                     }
                 }

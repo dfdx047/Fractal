@@ -3863,3 +3863,72 @@ msgstr "Rojo"
 
 msgid "Theme default"
 msgstr "Predeterminado del tema"
+
+msgid "Wii U emulator for Android"
+msgstr "Emulador de Wii U para Android"
+
+msgid "Based on Cemu and on the Cemu Android port by SSimco. Not affiliated with Nintendo."
+msgstr "Basado en Cemu y en el port de Cemu para Android de SSimco. Sin afiliación con Nintendo."
+
+msgid "Community & links"
+msgstr "Comunidad y enlaces"
+
+msgid "Official server"
+msgstr "Servidor oficial"
+
+msgid "Support the project"
+msgstr "Apoyar el proyecto"
+
+msgid "Credits & licenses"
+msgstr "Créditos y licencias"
+
+msgid "Libraries & legal notices"
+msgstr "Bibliotecas y avisos legales"
+
+msgid "Original authors, disclaimer and open-source licenses"
+msgstr "Autores originales, aviso legal y licencias de código abierto"
+
+msgid "Carousel cover style"
+msgstr "Estilo de carátulas del carrusel"
+
+msgid "Game art backdrop"
+msgstr "Arte del juego de fondo"
+
+msgid "Show the focused game's blurred art behind the carousel covers"
+msgstr "Muestra el arte desenfocado del juego enfocado detrás de las carátulas"
+
+msgid "Frosted 3D stack"
+msgstr "Pila 3D esmerilada"
+
+msgid "Heavy frosted glass"
+msgstr "Vidrio esmerilado intenso"
+
+msgid "Frosted flat"
+msgstr "Plano esmerilado"
+
+msgid "Sharp 3D stack"
+msgstr "Pila 3D nítida"
+
+msgid "Classic flat"
+msgstr "Clásico plano"
+
+msgid "Minimal spotlight"
+msgstr "Enfoque limpio"
+
+msgid "Xbox 360 stacked covers with frosted glass blur"
+msgstr "Carátulas apiladas estilo Xbox 360 con vidrio esmerilado"
+
+msgid "Strong milky frosted glass over side covers"
+msgstr "Vidrio esmerilado intenso sobre las carátulas laterales"
+
+msgid "Flat covers side by side with frosted glass blur"
+msgstr "Carátulas lado a lado con efecto de vidrio esmerilado"
+
+msgid "3D stacked covers without blur, crisp side art"
+msgstr "Carátulas apiladas en 3D sin desenfoque, arte nítido"
+
+msgid "Original carousel: larger center cover, dimmed sides"
+msgstr "Carrusel original: carátula central mayor y lados atenuados"
+
+msgid "Clean flat strip with subtle highlight and glow"
+msgstr "Tira plana limpia con realce y brillo sutiles"

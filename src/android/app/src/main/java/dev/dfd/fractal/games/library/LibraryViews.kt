@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.dfd.fractal.common.settings.CarouselStyle
 import dev.dfd.fractal.common.ui.fractal.FractalButton
 import dev.dfd.fractal.common.ui.fractal.FractalIconButton
 import dev.dfd.fractal.common.ui.fractal.SierpinskiMark
@@ -265,6 +266,10 @@ fun LibraryCarousel(
     actions: LibraryActions,
     entryFocus: FocusRequester,
     contentPadding: PaddingValues,
+    style: CarouselStyle = CarouselStyle.FROSTED_STACK,
+    glassBlurIntensity: Int = 60,
+    glassTransparency: Int = 70,
+    darkBackdrop: Boolean = true,
 ) {
     val game = selected ?: games.firstOrNull() ?: return
     val status by rememberGameStatus(game)
@@ -272,6 +277,9 @@ fun LibraryCarousel(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val snapFling = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Center)
     val scope = rememberCoroutineScope()
+    val useLightText = darkBackdrop || FractalTheme.tokens.isDark
+    val titleTextColor = if (useLightText) Color.White else FractalTheme.colors.text
+    val metaTextColor = if (useLightText) Color.White.copy(alpha = 0.78f) else FractalTheme.colors.textSecondary
 
     // Touch scrolling: keep the centered game selected as the user swipes through the carousel
     LaunchedEffect(listState, games) {
@@ -318,8 +326,15 @@ fun LibraryCarousel(
         }
         // Center the first and last covers in the viewport so swiping can select every game
         val carouselHorizontalPad = ((maxWidth - selectedSide) / 2).coerceAtLeast(16.dp)
-        // Negative spacing stacks covers one behind another (Xbox 360 NXE style) using zIndex
-        val itemSpacing = -(selectedSide * if (portrait) 0.18f else 0.22f)
+        // Stacked styles overlap covers with negative spacing; flat styles keep space between covers
+        val itemSpacing = when (style) {
+            CarouselStyle.FROSTED_STACK, CarouselStyle.COVERFLOW_3D ->
+                -(selectedSide * if (portrait) 0.18f else 0.22f)
+            CarouselStyle.HEAVY_FROST ->
+                -(selectedSide * if (portrait) 0.14f else 0.18f)
+            CarouselStyle.FROSTED_FLAT, CarouselStyle.CLASSIC_FLAT, CarouselStyle.MINIMAL_SPOTLIGHT ->
+                if (portrait) 12.dp else 16.dp
+        }
 
         Column(
             Modifier
@@ -365,6 +380,9 @@ fun LibraryCarousel(
                         listState = listState,
                         side = selectedSide,
                         isSelected = isCurrent,
+                        style = style,
+                        glassBlurIntensity = glassBlurIntensity,
+                        glassTransparency = glassTransparency,
                         actions = actions,
                         focusRequester = if (isCurrent) entryFocus else null,
                         onSelect = {
@@ -387,7 +405,7 @@ fun LibraryCarousel(
                         game.name ?: "",
                         style = if (compactPortrait) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = titleTextColor,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -440,7 +458,7 @@ fun LibraryCarousel(
                             game.name ?: "",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = titleTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -458,7 +476,7 @@ fun LibraryCarousel(
                         Text(
                             metaLine,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = metaTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -489,6 +507,9 @@ private fun CarouselTile(
     listState: LazyListState,
     side: Dp,
     isSelected: Boolean,
+    style: CarouselStyle,
+    glassBlurIntensity: Int,
+    glassTransparency: Int,
     actions: LibraryActions,
     focusRequester: FocusRequester?,
     onSelect: () -> Unit,
@@ -497,9 +518,12 @@ private fun CarouselTile(
     val focused by interaction.collectIsFocusedAsState()
     val colors = FractalTheme.colors
     val shape = FractalTheme.shapes.cover
+    val isStacked = style == CarouselStyle.FROSTED_STACK ||
+        style == CarouselStyle.HEAVY_FROST ||
+        style == CarouselStyle.COVERFLOW_3D
 
-    // Continuous signed distance from viewport center (0 = centered, ±1 = 1st behind, ±2 = 2nd behind, ±3 = fading edge)
-    val signedDist by remember(index, isSelected) {
+    // Continuous signed distance from viewport center (0 = centered, ±1 = 1st neighbor, etc.)
+    val signedDist by remember(index, isSelected, isStacked) {
         derivedStateOf {
             val info = listState.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == index }
@@ -508,7 +532,7 @@ private fun CarouselTile(
             } else {
                 val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
                 val itemCenter = item.offset + item.size / 2f
-                val step = (item.size * 0.78f).coerceAtLeast(1f)
+                val step = (item.size * if (isStacked) 0.78f else 1.06f).coerceAtLeast(1f)
                 ((itemCenter - viewportCenter) / step).coerceIn(-3.5f, 3.5f)
             }
         }
@@ -517,33 +541,69 @@ private fun CarouselTile(
     val surfaceKind = FractalTheme.surface.kind
     val isGlassTheme = surfaceKind == SurfaceKind.GLASS || surfaceKind == SurfaceKind.DARK_GLASS
 
-    // Immediate left/right neighbors (dist ~ 1) stay clearly visible behind a frosted glass blur;
-    // covers further back dissolve deeper into frosted glass & fade out
     val focusProgress = (1f - (dist / 1.15f).coerceIn(0f, 1f))
     val blurProgress = ((dist - 0.22f) / 1.78f).coerceIn(0f, 1f)
-    val maxBlur = if (isGlassTheme) 22f else 14f
-    val tileBlurDp = (blurProgress * maxBlur).dp
+    // Scale relative to defaults (60 blur, 70 transparency) so FROSTED_STACK preserves the exact baseline look
+    val blurScale = (glassBlurIntensity.coerceIn(0, 100) / 60f).coerceIn(0f, 1.7f)
+    val veilScale = ((100 - glassTransparency.coerceIn(0, 100)) / 30f).coerceIn(0.35f, 1.85f)
 
-    // Xbox 360 style depth stack: immediate neighbors clearly visible (0.88), 2nd back semi-visible (0.52), edges fade out
-    val tileScale = (1f - dist * 0.14f).coerceIn(0.56f, 1f)
-    val tileAlpha = when {
-        dist <= 1f -> 1f - dist * 0.12f
-        dist <= 2f -> 0.88f - (dist - 1f) * 0.36f
-        else -> (0.52f - (dist - 2f) * 0.42f).coerceAtLeast(0.06f)
+    val tileBlurDp = when (style) {
+        CarouselStyle.FROSTED_STACK -> (blurProgress * (if (isGlassTheme) 22f else 14f) * blurScale).dp
+        CarouselStyle.HEAVY_FROST -> (blurProgress * 28f * blurScale).dp
+        CarouselStyle.FROSTED_FLAT -> (blurProgress * (if (isGlassTheme) 20f else 14f) * blurScale).dp
+        CarouselStyle.COVERFLOW_3D, CarouselStyle.CLASSIC_FLAT, CarouselStyle.MINIMAL_SPOTLIGHT -> 0.dp
     }
-    val glowStrength = ((focusProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+
+    val tileScale = when (style) {
+        CarouselStyle.FROSTED_STACK -> (1f - dist * 0.14f).coerceIn(0.56f, 1f)
+        CarouselStyle.HEAVY_FROST -> (1f - dist * 0.12f).coerceIn(0.62f, 1f)
+        CarouselStyle.FROSTED_FLAT -> (1f - dist * 0.10f).coerceIn(0.80f, 1f)
+        CarouselStyle.COVERFLOW_3D -> (1f - dist * 0.14f).coerceIn(0.58f, 1f)
+        CarouselStyle.CLASSIC_FLAT -> (1f - dist * 0.24f).coerceIn(0.72f, 1f)
+        CarouselStyle.MINIMAL_SPOTLIGHT -> (1f - dist * 0.08f).coerceIn(0.88f, 1f)
+    }
+
+    val tileAlpha = when (style) {
+        CarouselStyle.FROSTED_STACK, CarouselStyle.HEAVY_FROST, CarouselStyle.COVERFLOW_3D -> when {
+            dist <= 1f -> 1f - dist * 0.12f
+            dist <= 2f -> 0.88f - (dist - 1f) * 0.36f
+            else -> (0.52f - (dist - 2f) * 0.42f).coerceAtLeast(0.06f)
+        }
+        CarouselStyle.FROSTED_FLAT -> (1f - dist * 0.14f).coerceIn(0.45f, 1f)
+        CarouselStyle.CLASSIC_FLAT -> 1f
+        CarouselStyle.MINIMAL_SPOTLIGHT -> (1f - dist * 0.08f).coerceIn(0.72f, 1f)
+    }
+
+    val tileRotationY = when (style) {
+        CarouselStyle.FROSTED_STACK -> (-signedDist * 14f).coerceIn(-28f, 28f)
+        CarouselStyle.HEAVY_FROST -> (-signedDist * 10f).coerceIn(-22f, 22f)
+        CarouselStyle.COVERFLOW_3D -> (-signedDist * 18f).coerceIn(-34f, 34f)
+        CarouselStyle.FROSTED_FLAT, CarouselStyle.CLASSIC_FLAT, CarouselStyle.MINIMAL_SPOTLIGHT -> 0f
+    }
+
+    val tileZIndex = when {
+        isStacked -> 10f - dist
+        isSelected -> 2f
+        else -> 1f
+    }
+
+    val glowStrength = when (style) {
+        CarouselStyle.CLASSIC_FLAT -> 0f
+        CarouselStyle.MINIMAL_SPOTLIGHT -> ((focusProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.72f
+        else -> ((focusProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    }
     val unfocus = blurProgress
     val accentColor = colors.accent
 
     Box(
         Modifier
-            .zIndex(10f - dist)
+            .zIndex(tileZIndex)
             .size(side)
             .graphicsLayer {
                 scaleX = tileScale
                 scaleY = tileScale
                 alpha = tileAlpha
-                rotationY = (-signedDist * 14f).coerceIn(-28f, 28f)
+                rotationY = tileRotationY
                 cameraDistance = 12f * density
             }
             .drawBehind {
@@ -565,6 +625,22 @@ private fun CarouselTile(
             .focusRing(focused, shape, sfx = MenuSfx.COVER)
             .then(
                 when {
+                    style == CarouselStyle.CLASSIC_FLAT && isSelected -> Modifier.border(
+                        width = 2.dp,
+                        color = accentColor,
+                        shape = shape,
+                    )
+                    style == CarouselStyle.CLASSIC_FLAT -> Modifier
+                    style == CarouselStyle.MINIMAL_SPOTLIGHT && isSelected -> Modifier.border(
+                        width = 2.dp,
+                        color = accentColor,
+                        shape = shape,
+                    )
+                    style == CarouselStyle.MINIMAL_SPOTLIGHT -> Modifier.border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = shape,
+                    )
                     glowStrength > 0.05f -> Modifier.border(
                         width = 2.dp,
                         brush = Brush.linearGradient(
@@ -574,6 +650,11 @@ private fun CarouselTile(
                                 accentColor.copy(alpha = 0.65f * glowStrength),
                             )
                         ),
+                        shape = shape,
+                    )
+                    style == CarouselStyle.HEAVY_FROST -> Modifier.border(
+                        width = 1.5.dp,
+                        color = Color.White.copy(alpha = (0.28f + unfocus * 0.22f).coerceAtMost(0.50f)),
                         shape = shape,
                     )
                     else -> Modifier.border(
@@ -604,18 +685,43 @@ private fun CarouselTile(
             ),
     ) {
         GameArt(game, Modifier.fillMaxSize(), blurred = tileBlurDp > 0.5.dp, blurRadius = tileBlurDp)
-        if (unfocus > 0.05f) {
-            // Frosted glass sheen over blurred side covers: preserves vivid blurred colors like frosted glass
-            val veilAlpha = if (isGlassTheme) 0.22f * unfocus else 0.14f * unfocus
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = veilAlpha * 1.15f),
-                        0.45f to Color.White.copy(alpha = veilAlpha * 0.45f),
-                        1.0f to Color.Black.copy(alpha = (if (isGlassTheme) 0.22f else 0.34f) * unfocus),
+        when (style) {
+            CarouselStyle.FROSTED_STACK, CarouselStyle.FROSTED_FLAT -> if (unfocus > 0.05f) {
+                val veilAlpha = (if (isGlassTheme) 0.22f else 0.14f) * unfocus * veilScale
+                val darkAlpha = (if (isGlassTheme) 0.22f else 0.34f) * unfocus * veilScale
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = (veilAlpha * 1.15f).coerceAtMost(0.65f)),
+                            0.45f to Color.White.copy(alpha = (veilAlpha * 0.45f).coerceAtMost(0.45f)),
+                            1.0f to Color.Black.copy(alpha = darkAlpha.coerceAtMost(0.70f)),
+                        )
                     )
                 )
-            )
+            }
+            CarouselStyle.HEAVY_FROST -> if (unfocus > 0.04f) {
+                val frostTop = (0.36f * unfocus * veilScale).coerceAtMost(0.72f)
+                val frostMid = (0.20f * unfocus * veilScale).coerceAtMost(0.48f)
+                val frostBot = (0.24f * unfocus * veilScale).coerceAtMost(0.55f)
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = frostTop),
+                            0.5f to Color.White.copy(alpha = frostMid),
+                            1.0f to Color.Black.copy(alpha = frostBot),
+                        )
+                    )
+                )
+            }
+            CarouselStyle.COVERFLOW_3D -> if (dist > 0.15f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (0.20f * dist).coerceAtMost(0.45f))))
+            }
+            CarouselStyle.CLASSIC_FLAT -> if (!isSelected) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (0.35f * dist.coerceIn(0f, 1f)))))
+            }
+            CarouselStyle.MINIMAL_SPOTLIGHT -> if (!isSelected) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (0.16f * dist.coerceIn(0f, 1f)))))
+            }
         }
     }
 }

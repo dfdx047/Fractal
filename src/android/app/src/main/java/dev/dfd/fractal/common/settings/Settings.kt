@@ -31,6 +31,22 @@ enum class LibraryView {
     LIST,
 }
 
+/** Visual presentation of covers in the carousel library view. */
+@Serializable
+enum class CarouselStyle {
+    FROSTED_STACK,
+    HEAVY_FROST,
+    FROSTED_FLAT,
+    COVERFLOW_3D,
+    CLASSIC_FLAT,
+    MINIMAL_SPOTLIGHT,
+}
+
+val CarouselStyle.usesFrostedGlass: Boolean
+    get() = this == CarouselStyle.FROSTED_STACK ||
+        this == CarouselStyle.HEAVY_FROST ||
+        this == CarouselStyle.FROSTED_FLAT
+
 /** Library order; favorites always come first. */
 @Serializable
 enum class LibrarySort {
@@ -72,6 +88,10 @@ data class GuiSettings(
     val glassTransparency: Int = 70,
     /** Custom accent color as 0xAARRGGBB; null uses the theme's default accent. */
     val customAccentColor: Long? = null,
+    /** Cover presentation style used in [LibraryView.CAROUSEL]. */
+    val carouselStyle: CarouselStyle = CarouselStyle.FROSTED_STACK,
+    /** Show the focused game's blurred art behind the carousel covers. */
+    val carouselBackdropArt: Boolean = true,
 )
 
 /** Comfortable menu volume: there, not in the way. */
