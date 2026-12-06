@@ -3,12 +3,86 @@
 All notable changes to Fractal. Commit references point to `github.com/dfdx047/Fractal/commit/<hash>`; the
 [roadmap](docs/ROADMAP.md) has the full list with the problem behind each fix.
 
-Translations (release notes): v0.2-beta [Português (Brasil)](docs/release-notes/v0.2-beta.md#português-brasil) ·
+Translations (release notes): v0.3-beta [Português (Brasil)](docs/release-notes/v0.3-beta.md#português-brasil) ·
+[Español](docs/release-notes/v0.3-beta.md#español); v0.2-beta [Português (Brasil)](docs/release-notes/v0.2-beta.md#português-brasil) ·
 [Español](docs/release-notes/v0.2-beta.md#español); v0.1-beta
 [Português (Brasil)](docs/release-notes/v0.1-beta.md#português-brasil) ·
 [Español](docs/release-notes/v0.1-beta.md#español).
 
-## v0.2-beta (unreleased)
+## v0.3-beta (2026-12-06)
+
+### Added
+
+- **Xbox 360-style frosted 3D carousel & selectable cover styles:** 6 selectable cover styles in **Settings › Appearance**
+  (*Frosted 3D stack*, *Heavy frosted glass*, *Frosted flat*, *Sharp 3D stack*, *Classic flat*, *Minimal spotlight*), plus a
+  **Game art backdrop** toggle and Glass/Blur sliders active whenever a glass theme or frosted carousel style is chosen
+  (`095541c7`, `924c0319`).
+- **Overhauled Settings & redesigned About Fractal screen:** categorized Settings home, clean *About Fractal* page with
+  dedicated YouTube (`@DFDX47`), Discord, Ko-fi, and GitHub (`dfdx047/Fractal`) cards, and a separate *Libraries & legal
+  notices* screen (`095541c7`, `924c0319`).
+- **Built-in auto-updater (#19):** silent background checks (throttled to 6 h) with Android notification + manual check,
+  download, and direct APK installation inside **Settings › Check for updates** (`095541c7`).
+- **OneUI Turnip drivers (#21):** Samsung OneUI Turnip driver variants remain offered in **Drivers** even when the exact
+  Adreno generation is unknown (`095541c7`, `393e831c`).
+- **KGSL sysfs GPU load in HUD:** prefers `/sys/class/kgsl/kgsl-3d0/gpubusy` hardware counters on Adreno so custom drivers
+  like PurpleVK 25.1 no longer under-report GPU load (`44640dad`).
+
+### Performance
+
+- **ARM Mali CSF & TBDR optimizations:** GPU-family-tagged `vkpipeline.bin`, `LOAD_OP_DONT_CARE` on full-surface copies,
+  fragment-only image barriers (`67f4643f`), `sem_chain=0` + `depth_store_none=1` + self-dependency pass-split avoidance
+  (`75fa8b8f`), batched src+dst image barriers (`d4f67a6b`), and `copy_via_buffer=0` default on Mali (`7edd9b16`).
+  **POCO X6 Pro (Mali-G615):** *Breath of the Wild* (`540p`) jumped **14.6 → 27.8 fps (+90.4%)** with **-90.9%**
+  stutters >50 ms (`789 → 72`); *Bayonetta 2* (`720p`) jumped **40.8 → 53.8 fps (+31.9%)**.
+- **Prologue command buffer & pipeline preload cap:** idle `bufferCache_upload` and `texture_copyImageSubData` copies
+  record into `m_prologueCommandBuffers` without breaking render passes (`cc877c66`, `3be21c9d`, `a3d54fca`);
+  `vkpipeline.bin` preload threads capped (`1` for <6 GB RAM, `2` for ≥6 GB) with early-return leak fixes (`05e3c98b`).
+- **Mesa Turnip defaults:** `sem_chain=0`, `depth_store_none=1`, and `frag_only_barriers=1` enabled by default on Turnip
+  (`44640dad`). **Retroid Pocket 5 (PurpleVK 25.1):** *BotW* (`720p`) **24.46 → 27.18 fps (+11.1%)** with **-71%**
+  `vkQueueSubmit` CPU stalls.
+- **BufferCache, TextureView & Vulkan dispatch:** exact streamout page count + deferred GPU-busy offset freeing
+  (`44747bd7`), dynamic texture sync skip + slice batching (`515328ab`), scissor/blend-constant dedup + contiguous VB
+  binds (`65355f1f`), ARMv8 CRC32C page hashing + zero-copy idle upload (`466c05de`, `a755e579`), per-DS texture marking
+  cache + clean UB sync skip (`9fcfd316`), 8-entry BufferCache MRU (`f1fe8d03`), and 2048 power-of-2 buckets in
+  `LatteTextureView` (`fabeb6df`).
+- **3 waves of PowerPC → ARM64 JIT optimizations:** logical immediates, `rev16`, `fcmp` flag reuse (`a0530309`), inline
+  `fres`/`frsqrte`/`ps_res`/`ps_rsqrte` (`42ebef32`), `ubfx`/`ubfiz` & 3-operand `rlwinm`/`rlwimi` (`ab8377bb`),
+  `bic`/`orn`/`eon`/`mvn` (`82892df6`), 3-operand FPU/PS & fused PS multiply-add (`94d0edab`), fused `ands`/`bics`,
+  direct carry ops, cold `divw`, dedup `frsp` & `ps_cmpo0/1` (`7eb86634`). Removes `372,523` ARM64 instructions (`-1.49 MB`)
+  in *BotW*. **Odin 3:** *BotW* (`1080p` FPS++) reached **60.0 fps** (`+10.0%`); **RG Cube:** *Darksiders II* **+45.8%**
+  (`10.36 → 15.1 fps`), *Injustice* up to **41.0 fps**.
+- **Save battery on all-big SoCs:** keeps threads off prime cores (`0x3f`) on Snapdragon 8 Elite when *Save battery* is on
+  (`2fca1f61`). **Odin 3 (*BotW* `1080p`):** **13.98 → 11.05–11.78 W (-15.7% to -21.0%)**, `1% low` **48.0 → 54.2 fps**.
+
+### Fixed
+
+- **Assassin's Creed III:** fixed blue terrain/rocks via conservative non-zero pending CPU occlusion queries (`01d39116`)
+  and fixed ragdoll explosion + `#060E17` blackout by preserving suffix input edges in `IMLRA_TrimRangeToUse` (`0d665ab9`).
+  60.1 / 56.4 fps on Odin 3, 31.3 fps on POCO X6 Pro with 0 blackouts.
+- **Assassin's Creed IV: Black Flag:** conservative pending CPU occlusion queries (`01d39116`) + upstream `MFTB`/`STWCX`
+  fixes (`85c0b8c5`); 0/5 bridge blackouts at 59.4–59.8 fps on Odin 3.
+- **Watch Dogs:** fixed overexposure, vertex shader cache collisions, and Adreno 830 compiler OOM via complete `auxHash`
+  (`0dd9c5ba`, `b396d16e`), `relread_select=0` for streamout (`38ad1151`), and local `PSInputTable` in `RECTS` GS (`6f0aaa8d`).
+- **Bayonetta 2:** removed legacy `assert_dbg()` in `AXSetVoiceDeviceMix(AX_DEV_RMT)` causing `SIGTRAP` ~42 s in (`ac179ef1`)
+  and added `drawdone=false` default profile (`75fa8b8f`).
+- **Need for Speed: Most Wanted U (v0):** kept `legacyAuxHash` fallback in `LatteShader.cpp` restoring custom shader
+  graphic packs such as "Bloom Fix" on both v0 and v32 (`17858057`).
+- **Batman: Arkham Origins / `LatteTextureViewVk` UAF:** cleared deleted texture views and descriptor sets from renderer
+  state (`9497407f`).
+- **Upstream Cemu ports:** `MFTB`/`STWCX` (`85c0b8c5`), PPCRec invalidation range tracking (`1e48403a`), identity
+  attachment views & `AX_DEV_RMT` mix/DRC null check (`54d79339`, `14a1e5f9`), `BC1`/generic bpp linear readback
+  (`c818bc72`), and Tekken Tag Tournament 2 workarounds (`f3b3756c`).
+- **Community issues closed:**
+  - **#12:** multitouch pointer ownership & `slideBetweenButtons` in `InputOverlayView` (`5e2c9e86`).
+  - **#15 / #25:** PowerVR BXM-8-256 crash in `vkCreateGraphicsPipelines` (`859caea3`).
+  - **#17:** *The Amazing Spider-Man* register write bounds guard & guest `OSMutex` for `__ghsLock` (`baa694c1`).
+  - **#18:** *Mario Kart 8* `turnipSysmem = false` default profiles preventing Adreno 650 hard reboots (`5179a4de`).
+  - **#22:** emulation stuck on loading dialog with external USB-C / desktop displays (`c74edbfa`).
+  - **#23:** `GameTitleLoader` race condition / UAF crash (`411704f9`).
+- **Responsive portrait & 1:1 launcher layout:** fixed action button clipping on square (`720×720`) and portrait screens,
+  adaptive top nav on `<600 dp`, and synchronized system bar contrast (`2394fa9a`).
+
+## v0.2-beta (2026-11-21)
 
 ### Added
 

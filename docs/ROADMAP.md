@@ -4,20 +4,20 @@
 
 # Fractal roadmap
 
-Status: **v0.2-beta (in preparation)**, November 2026; the [changelog](../CHANGELOG.md) lists the changes of each
+Status: **v0.3-beta**, December 2026; the [changelog](../CHANGELOG.md) lists the changes of each
 release. Every fix listed under *Done* links to the commit that made it, and the numbers come from the measurements
 written in those commits.
 
 ## Where Fractal comes from
 
 - **Base:** SSimco's Android port of Cemu (`android-port`, fork point `8759323e`, 2026-04-27).
-- **Official Cemu merged:** the 220 commits of `cemu-project/Cemu` `main` up to `3b103161` (2026-11-04), in `7c02ce75`.
-- **Fractal's own work:** about 240 commits since 2026-11-08: interface, drivers, input, renderer, recompiler, ARM/NEON
+- **Official Cemu merged:** the 220 commits of `cemu-project/Cemu` `main` up to `3b103161` (2026-11-04), in `7c02ce75`, plus selective later upstream fixes.
+- **Fractal's own work:** ~360 commits since 2026-11-08: interface, drivers, input, renderer, recompiler, ARM/NEON
   code, game fixes and debugging tools.
 
-Test devices: **Retroid Pocket 5** (Snapdragon 865, Adreno 650), **POCO X6 Pro** (Dimensity 8300 Ultra, Mali-G615 MC6)
-and **Xiaomi Mi A3** (Snapdragon 665, Adreno 610). Earlier results also come from the **Anbernic RG Cube** (Unisoc T820,
-Mali-G57 MC4), still the reference for weaker Mali devices.
+Test devices: **AYN Odin 3** (Snapdragon 8 Elite, Adreno 830), **Retroid Pocket 5** (Snapdragon 865, Adreno 650),
+**POCO X6 Pro** (Dimensity 8300 Ultra, Mali-G615 MC6), **Anbernic RG Cube** (Unisoc T820, Mali-G57 MC4) and
+**Xiaomi Mi A3** (Snapdragon 665, Adreno 610).
 
 ---
 
@@ -54,6 +54,13 @@ These bugs are in code that Fractal shares with the PC version of Cemu, so they 
 | Disney Infinity 3.0 | Stopped in `getsockname` with a socket the emulator doesn't know | Returns -1 with `EINVAL`, or the host error | [`6b27c9ae`](https://github.com/dfdx047/Fractal/commit/6b27c9ae) |
 | Disney Infinity 3.0, Cars 3 | Stopped when the 164 MB buffer cache heap filled up with streamout ranges | As a last resort, streamout ranges unused for 2 frames are dropped (POCO 3 of 3 and RP5 runs without a crash); the allocation is retried only after a failure | [`146fdb6e`](https://github.com/dfdx047/Fractal/commit/146fdb6e), [`eca58396`](https://github.com/dfdx047/Fractal/commit/eca58396) |
 | ZombiU (USA) | Black screen after launch with update v32, on Cemu for PC too. The Cemu wiki says to remove the update, which a .wua does not allow | The title starts without that update (logged); intro and gameplay on the POCO | [`b6cf7c8b`](https://github.com/dfdx047/Fractal/commit/b6cf7c8b) |
+| Assassin's Creed III | Ragdoll explosion and `#060E17` blackout; blue terrain/rocks in multi-core | Fixed IML register allocator `IMLRA_TrimRangeToUse` dropping `R_NAME` loads before `CJUMP`/`JUMP` (leaving Havok animation functions reading uninitialized FPRs); conservative non-zero pending CPU occlusion queries (`GX2`). 60.1 / 56.4 FPS on Odin 3, 31.3 FPS on POCO with 0 blackouts | [`01d39116`](https://github.com/dfdx047/Fractal/commit/01d39116), [`0d665ab9`](https://github.com/dfdx047/Fractal/commit/0d665ab9) |
+| Assassin's Creed IV: Black Flag | Frequent bridge blackouts and geometry culling | Conservative non-zero pending CPU occlusion queries (`GX2`) + upstream `MFTB`/`STWCX` fixes. 0/5 bridge blackouts at 59.4–59.8 FPS on Odin 3 | [`01d39116`](https://github.com/dfdx047/Fractal/commit/01d39116), [`85c0b8c5`](https://github.com/dfdx047/Fractal/commit/85c0b8c5) |
+| Bayonetta 2 | Release-build `SIGTRAP` crash ~42 s into gameplay | Removed legacy `assert_dbg()` in `snd_core::AXSetVoiceDeviceMix(AX_DEV_RMT)` + upstream `AX_DEV_RMT` aux & DRC null-check fixes + `drawdone=false` profile | [`ac179ef1`](https://github.com/dfdx047/Fractal/commit/ac179ef1), [`54d79339`](https://github.com/dfdx047/Fractal/commit/54d79339), [`14a1e5f9`](https://github.com/dfdx047/Fractal/commit/14a1e5f9), [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f) |
+| Need for Speed: Most Wanted U (v0) | Custom shader graphic packs ("Bloom Fix") stopped matching after `auxHash` changes | Kept `legacyAuxHash` fallback for `GraphicPack2::FindCustomShaderSource` lookups (works on both v0 and v32) | [`17858057`](https://github.com/dfdx047/Fractal/commit/17858057) |
+| Batman: Arkham Origins, all games | Intermittent `SIGSEGV` in `LatteTextureViewVk::CreateView` / descriptor sets | `~LatteTextureViewVk()` and `descriptorSets_untrack()` clear stale pointers in `boundTexture`, `dsViewSubst`, and active DS state | [`9497407f`](https://github.com/dfdx047/Fractal/commit/9497407f) |
+| Tekken Tag Tournament 2 | Missing character/UI visual workarounds from upstream | Ported upstream Title ID workarounds (64x64 RGBA8 luminance readback, alpha-test bias, sync quad pipelines) + BC1/generic bpp readbacks | [`f3b3756c`](https://github.com/dfdx047/Fractal/commit/f3b3756c), [`c818bc72`](https://github.com/dfdx047/Fractal/commit/c818bc72) |
+| The Amazing Spider-Man | Release crash in `LatteCP_itSetRegistersGeneric/2` and multi-core `__ghsLock` deadlock (issue #17) | Bounds guard for register writes in Release builds; host `std::recursive_mutex` replaced with guest `OSMutex` for `__ghsLock()`/`__ghsUnlock()` | [`baa694c1`](https://github.com/dfdx047/Fractal/commit/baa694c1) |
 
 Also in shared code: the recompiler now handles `psq_lx`/`psq_stx` and their update forms, which official Cemu sends to
 the interpreter ([`9107127b`](https://github.com/dfdx047/Fractal/commit/9107127b); in The Amazing Spider-Man 2 these
@@ -113,6 +120,11 @@ identified which change makes the difference.
 | Teslagrad | 770 functions in the interpreter and the recompiler thread at 99 % on the Adreno 610 | More instructions recompiled, huge functions translated in windows (see the recompiler section): 1 % low 3.7 → 10.3 fps on the Mi A3, then 0 functions left in the interpreter | [`66f59e89`](https://github.com/dfdx047/Fractal/commit/66f59e89), [`85b29bd9`](https://github.com/dfdx047/Fractal/commit/85b29bd9) |
 | All games | Settings changed in the game menu were overwritten by the library's older copy | Every library save reloads the file first when it changed on disk | [`e91a7121`](https://github.com/dfdx047/Fractal/commit/e91a7121) |
 | All games | The app closed at start on custom ROMs that deny `Android/data` (GitHub issue #1) | Folder errors are logged instead of ending the app; the default folder falls back to the app's private folder | [`42a2fbd7`](https://github.com/dfdx047/Fractal/commit/42a2fbd7), [`5f607b21`](https://github.com/dfdx047/Fractal/commit/5f607b21) |
+| Watch Dogs | Overexposure, vertex shader cache collisions, and Adreno 830 compiler OOM | Complete `auxHash` (`SQ_VTX_SEMANTIC`, `SPI_PS_IN_CONTROL_1`, tex dim/int, pruned to active fetches and front-face state), `relread_select=0` for streamout, local `PSInputTable` in `RECTS` GS. 52.39 FPS on Odin 3 Turnip Gen8 | [`6f0aaa8d`](https://github.com/dfdx047/Fractal/commit/6f0aaa8d), [`0dd9c5ba`](https://github.com/dfdx047/Fractal/commit/0dd9c5ba), [`38ad1151`](https://github.com/dfdx047/Fractal/commit/38ad1151), [`b396d16e`](https://github.com/dfdx047/Fractal/commit/b396d16e) |
+| Mario Kart 8 | Hard reboot on Snapdragon 865 / Adreno 650 (RP5 / Galaxy S20 FE, issue #18) | Default profiles disable `turnipSysmem` for all three regions of Mario Kart 8 | [`5179a4de`](https://github.com/dfdx047/Fractal/commit/5179a4de) |
+| PowerVR BXM-8-256 | Crash in `vkCreateGraphicsPipelines` (issues #15, #25) | Detect `vendorID == 0x1010`, trim trailing `VK_ATTACHMENT_UNUSED`, pass `nullptr` for unused depth/stencil, guard `depthClampEnable`, disable problematic multithread/feedback compile | [`859caea3`](https://github.com/dfdx047/Fractal/commit/859caea3) |
+| All games (external displays) | Stuck on loading dialog with USB-C / desktop external displays (issue #22) | Replaced separate modal dialog with in-activity Compose overlay, mounting `MainSurface` right away and handling `onNewIntent` / `configChanges` / 0x0 surfaces | [`c74edbfa`](https://github.com/dfdx047/Fractal/commit/c74edbfa) |
+| Library startup | Race condition / UAF crash in `GameTitleLoader` (issue #23) | Synchronized access to `m_gameInfos`, `m_titlesToLoad`, and `m_gameTitleLoadedCallback` under `m_threadMutex` | [`411704f9`](https://github.com/dfdx047/Fractal/commit/411704f9) |
 
 ### Renderer (Vulkan) for tile-based mobile GPUs
 
@@ -144,8 +156,11 @@ Adreno and Mali store and reload every attachment when a render pass ends, so mo
 - Occlusion query results reach the game while the GPU is idle; queries that end with no host query running finish
   ([`1557a268`](https://github.com/dfdx047/Fractal/commit/1557a268), [`e5dc06a1`](https://github.com/dfdx047/Fractal/commit/e5dc06a1)).
 - A swap with nothing copied to the screen keeps the last picture ([`de5d2869`](https://github.com/dfdx047/Fractal/commit/de5d2869)).
-- Buffer cache: streamout ranges dropped as a last resort when the heap is full ([`146fdb6e`](https://github.com/dfdx047/Fractal/commit/146fdb6e), [`eca58396`](https://github.com/dfdx047/Fractal/commit/eca58396)).
+- Buffer cache: streamout ranges dropped as a last resort when the heap is full ([`146fdb6e`](https://github.com/dfdx047/Fractal/commit/146fdb6e), [`eca58396`](https://github.com/dfdx047/Fractal/commit/eca58396)); exact streamout page count + deferred GPU-busy offset freeing ([`44747bd7`](https://github.com/dfdx047/Fractal/commit/44747bd7)).
 - No `present_wait` on PanVK ([`45be70a4`](https://github.com/dfdx047/Fractal/commit/45be70a4)); `A2_B10_G10_R10` render targets mapped ([`71f3a05a`](https://github.com/dfdx047/Fractal/commit/71f3a05a)).
+- **Mali CSF & Turnip optimizations:** GPU-family-tagged `vkpipeline.bin` and `LOAD_OP_DONT_CARE` on full-surface copies ([`94b793eb`](https://github.com/dfdx047/Fractal/commit/94b793eb)), fragment-only image barriers on Mali ([`67f4643f`](https://github.com/dfdx047/Fractal/commit/67f4643f)), no `sem_chain` + `depth_store_none` + self-dep pass-split avoidance on Mali CSF ([`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f)) and enabled by default on Mesa Turnip + KGSL sysfs GPU load ([`44640dad`](https://github.com/dfdx047/Fractal/commit/44640dad)).
+- **Prologue command buffer & barrier batching:** unused `bufferCache_upload` and `texture_copyImageSubData` copies go to `m_prologueCommandBuffers` ([`cc877c66`](https://github.com/dfdx047/Fractal/commit/cc877c66), [`3be21c9d`](https://github.com/dfdx047/Fractal/commit/3be21c9d), [`a3d54fca`](https://github.com/dfdx047/Fractal/commit/a3d54fca)); batched src+dst image barriers ([`d4f67a6b`](https://github.com/dfdx047/Fractal/commit/d4f67a6b)); `copy_via_buffer=0` default on Mali ([`7edd9b16`](https://github.com/dfdx047/Fractal/commit/7edd9b16)); `vkpipeline.bin` preload thread cap (`05e3c98b`([`05e3c98b`](https://github.com/dfdx047/Fractal/commit/05e3c98b))).
+- **State, texture & buffer cache dispatch:** superseded dynamic sync skip & slice batching ([`515328ab`](https://github.com/dfdx047/Fractal/commit/515328ab)), scissor/blend-constant dedup & contiguous VB binds ([`65355f1f`](https://github.com/dfdx047/Fractal/commit/65355f1f)), ARMv8 CRC32C page hashing & idle direct copy ([`466c05de`](https://github.com/dfdx047/Fractal/commit/466c05de), [`a755e579`](https://github.com/dfdx047/Fractal/commit/a755e579)), per-DS texture marking cache & clean UB sync skip ([`9fcfd316`](https://github.com/dfdx047/Fractal/commit/9fcfd316)), 8-entry BufferCache MRU ([`f1fe8d03`](https://github.com/dfdx047/Fractal/commit/f1fe8d03)), and 2048 power-of-2 buckets in `LatteTextureView` ([`fabeb6df`](https://github.com/dfdx047/Fractal/commit/fabeb6df)).
 
 ### PowerPC → ARM64 recompiler
 
@@ -164,6 +179,8 @@ Adreno and Mali store and reload every attachment when a render pass ends, so mo
   ([`66f59e89`](https://github.com/dfdx047/Fractal/commit/66f59e89)).
 - `subfme`, `divwo`/`divwuo` and `bcl 20`: Disney Infinity 2.0 145 → 0 and Teslagrad 157 → 0 functions in the
   interpreter ([`85b29bd9`](https://github.com/dfdx047/Fractal/commit/85b29bd9)).
+- Upstream invalidation range tracking fix (`922f617`) ([`1e48403a`](https://github.com/dfdx047/Fractal/commit/1e48403a)) and `IMLRA_TrimRangeToUse` suffix input edge fix ([`0d665ab9`](https://github.com/dfdx047/Fractal/commit/0d665ab9)).
+- **3 waves of ARM64 codegen optimizations:** logical immediates, `rev16`, `fcmp` flag reuse ([`a0530309`](https://github.com/dfdx047/Fractal/commit/a0530309)); inline `fres`/`frsqrte`/`ps_res`/`ps_rsqrte` ([`42ebef32`](https://github.com/dfdx047/Fractal/commit/42ebef32)); `ubfx`/`ubfiz` & 3-operand `rlwinm`/`rlwimi` ([`ab8377bb`](https://github.com/dfdx047/Fractal/commit/ab8377bb)); `bic`/`orn`/`eon`/`mvn` ([`82892df6`](https://github.com/dfdx047/Fractal/commit/82892df6)); 3-operand FPU/PS & fused PS multiply-add ([`94d0edab`](https://github.com/dfdx047/Fractal/commit/94d0edab)); fused `ands`/`bics` flags, direct carry ops, cold `divw`, dedup `frsp` & `ps_cmpo0/1` ([`7eb86634`](https://github.com/dfdx047/Fractal/commit/7eb86634)). Removes `372,523` ARM64 instructions (`-1.49 MB`) in BotW.
 
 ### ARMv8 extensions and NEON
 
@@ -244,6 +261,9 @@ Adreno and Mali store and reload every attachment when a render pass ends, so mo
 - Menu music per theme with a gapless loop, menu sounds, and the user's own music and effects
   ([`98364ff2`](https://github.com/dfdx047/Fractal/commit/98364ff2), [`f1d24be9`](https://github.com/dfdx047/Fractal/commit/f1d24be9), [`c8e0da47`](https://github.com/dfdx047/Fractal/commit/c8e0da47)).
 - Dialog buttons share the dialog width or stack ([`af271be2`](https://github.com/dfdx047/Fractal/commit/af271be2)).
+- **Xbox 360 frosted 3D carousel, settings overhaul, and auto-updater (#19):** redesigned categorized Settings home, built-in GitHub release checker/downloader/installer, and responsive portrait + 1:1 square launcher layouts ([`095541c7`](https://github.com/dfdx047/Fractal/commit/095541c7), [`2394fa9a`](https://github.com/dfdx047/Fractal/commit/2394fa9a)).
+- **Selectable carousel styles & redesigned About screen:** 6 selectable cover styles (*Frosted 3D stack*, *Heavy frosted glass*, *Frosted flat*, *Sharp 3D stack*, *Classic flat*, *Minimal spotlight*) + *Game art backdrop* toggle in Appearance, and a clean *About Fractal* screen with dedicated YouTube, Discord, Ko-fi, and GitHub buttons plus a separate *Libraries & legal notices* page ([`924c0319`](https://github.com/dfdx047/Fractal/commit/924c0319)).
+- **Save battery on all-big SoCs:** keeps threads off prime cores (`0x3f`) on Snapdragon 8 Elite when *Save battery* is enabled ([`2fca1f61`](https://github.com/dfdx047/Fractal/commit/2fca1f61)).
 
 ### GPU drivers
 
@@ -251,7 +271,7 @@ Adreno and Mali store and reload every attachment when a render pass ends, so mo
   ([`3927b698`](https://github.com/dfdx047/Fractal/commit/3927b698)); experimental Mali drivers, more sources, automatic
   fallback to the system driver ([`7ce49626`](https://github.com/dfdx047/Fractal/commit/7ce49626),
   [`9e8cf0c3`](https://github.com/dfdx047/Fractal/commit/9e8cf0c3)); page by developer with MrPurple666's Turnip first,
-  drivers and graphic packs in the welcome setup ([`0386ec86`](https://github.com/dfdx047/Fractal/commit/0386ec86)).
+  drivers and graphic packs in the welcome setup ([`0386ec86`](https://github.com/dfdx047/Fractal/commit/0386ec86)); Samsung OneUI Turnip variants offered even when Adreno generation is unknown (#21) ([`095541c7`](https://github.com/dfdx047/Fractal/commit/095541c7), [`393e831c`](https://github.com/dfdx047/Fractal/commit/393e831c)).
 - Samsung Xclipse GPUs detected and offered RADV custom drivers from five sources; not tested on an Xclipse device yet
   ([`8da0d804`](https://github.com/dfdx047/Fractal/commit/8da0d804)).
 - faux123's universal PanVK package for Mali ([`45be70a4`](https://github.com/dfdx047/Fractal/commit/45be70a4)).
@@ -266,7 +286,7 @@ Adreno and Mali store and reload every attachment when a render pass ends, so mo
 - Physical controllers mapped automatically ([`841f97a3`](https://github.com/dfdx047/Fractal/commit/841f97a3),
   [`e1698c63`](https://github.com/dfdx047/Fractal/commit/e1698c63)); HOME on the Mode/Guide button
   ([`b343cab3`](https://github.com/dfdx047/Fractal/commit/b343cab3)); hotkeys ([`571c9d87`](https://github.com/dfdx047/Fractal/commit/571c9d87)).
-- Quick taps on on-screen buttons no longer lost ([`8929b786`](https://github.com/dfdx047/Fractal/commit/8929b786)).
+- Quick taps on on-screen buttons no longer lost ([`8929b786`](https://github.com/dfdx047/Fractal/commit/8929b786)); multitouch ownership & `slideBetweenButtons` fixed (#12) ([`5e2c9e86`](https://github.com/dfdx047/Fractal/commit/5e2c9e86)).
 - Controller type per game (GamePad / Pro / Classic / Wiimote), a one-time hint when the game may ignore the setup,
   Nintendo button layout option ([`5e6c4e42`](https://github.com/dfdx047/Fractal/commit/5e6c4e42)).
 
@@ -324,59 +344,36 @@ between commits (driver, CPU profile), so compare rows only within themselves.
 | BC1-BC3 as ASTC 4x4 on drivers without BCn | Mi A3 (Qualcomm driver), POCO (Mali) | SM3DW textures 272 → 144 MB; Captain Toad 35.9 → 37.2 fps; Batman AC 37.8 → 38.8 fps | [`e7ca709f`](https://github.com/dfdx047/Fractal/commit/e7ca709f) |
 | Streamout copies at the end of the render pass | POCO (Mali, PanVK) | BO2 17.2 → 34.6 fps (Mali), 3.0 → 15.7 (PanVK); Sonic Racing 20.8 → 22.7 | [`451ecf49`](https://github.com/dfdx047/Fractal/commit/451ecf49) |
 | Guest memory clears skip pages already zero | Mi A3 | MK8 RAM 1410 → 997 MB at 100 s; WD 512 MB of clears skipped | [`e4ae9d51`](https://github.com/dfdx047/Fractal/commit/e4ae9d51) |
+| Mali CSF + prologue cmdbuf + barrier batching + `copy_via_buffer=0` | POCO X6 Pro, BotW (540p) | 14.6 → 27.8 fps (+90.4%), -90.9% stutters >50 ms (`789 → 72`) | [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f), [`cc877c66`](https://github.com/dfdx047/Fractal/commit/cc877c66), [`7edd9b16`](https://github.com/dfdx047/Fractal/commit/7edd9b16) |
+| Mali CSF + audio crash fix | POCO X6 Pro, Bayonetta 2 (720p) | 40.8 → 53.8 fps (+31.9%), +51.2% 1% low, 0 crashes | [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f), [`ac179ef1`](https://github.com/dfdx047/Fractal/commit/ac179ef1) |
+| ARM64 JIT + Vulkan/BufferCache/TextureView stack | Odin 3, BotW (1080p FPS++) | 54.56 → 60.0 fps (+10.0%), -372,523 ARM64 insns | [`466c05de`](https://github.com/dfdx047/Fractal/commit/466c05de), [`9fcfd316`](https://github.com/dfdx047/Fractal/commit/9fcfd316), [`fabeb6df`](https://github.com/dfdx047/Fractal/commit/fabeb6df) |
+| Save battery avoiding prime cores on Snapdragon 8 Elite | Odin 3, BotW (1080p) | 13.98 → 11.05–11.78 W (-15.7% to -21.0%), 1% low 48.0 → 54.2 fps | [`2fca1f61`](https://github.com/dfdx047/Fractal/commit/2fca1f61) |
+| Turnip default `sem_chain=0`, `depth_store_none=1`, `frag_only_barriers=1` | RP5 (PurpleVK 25.1), BotW (720p) | 24.46 → 27.18 fps (+11.1%), -71% `vkQueueSubmit` CPU stalls | [`44640dad`](https://github.com/dfdx047/Fractal/commit/44640dad) |
+| ARM64 JIT + Mali/BufferCache optimizations | RG Cube, Darksiders II / Injustice | 10.36 → 15.1 fps (+45.8%) / 36.33 → 41.0 fps (+12.9%) | [`7eb86634`](https://github.com/dfdx047/Fractal/commit/7eb86634), [`f1fe8d03`](https://github.com/dfdx047/Fractal/commit/f1fe8d03) |
 
 ---
 
 ## In progress
 
-- **CPU profiling on Mali:** on the POCO X6 Pro (Bayonetta 2, Breath of the Wild, Xenoblade X, AC III) the main
-  PowerPC core's idle loop spends about half its time reading the clock and taking the timer and audio locks. Making
-  that wait lock free gave no fps on the RP5, the POCO or the Mi A3, so it was left out; next is the render thread.
-- **Need for Speed: Most Wanted U on the POCO:** one crash in game with an earlier build, not seen again in 7 runs.
-- **The Binding of Isaac: Rebirth (USA):** runs (sound, no crash, 58.7 fps on the RP5) with a black picture on every
-  phone; the GamePad view and the logic op fix don't change it.
-- **FIFA 13 on the RP5:** a crash in the game's audio thread (reads address 0) in about 3 of 10 runs, with every driver.
-- **Splinter Cell: Blacklist:** in missions only the sky and the ground are drawn (the Cemu compatibility wiki lists the
-  same problem). Ruled out so far: occlusion queries, the hi-Z pyramid and the memory mapping queries.
-- **Assassin's Creed III on the POCO:** nearby terrain and rocks are flat dark blue; in multi-core the game does not send
-  the terrain draw, single-core draws it.
-- **Watch Dogs on Turnip:** a GPU page fault in a streamout write can hang the GPU after about 25 minutes. The system
-  driver is not affected.
-- **Watch Dogs overexposed on Android:** from the Maurice room on, the auto exposure can lock too bright in about half
-  of the sessions, on Turnip and on the system driver; the PC build is not affected. Ruled out so far: NaN/Inf in pixel
-  shaders, skipped draws during async pipeline compilation and texture readback.
-- **Watch Dogs on Mali** (RG Cube): the render thread gets stuck compiling the very large streamout shaders; blocky menu
-  and black intro.
-- **Assassin's Creed IV, jungle blackout:** after the `fsel` fix the world still turns black in about 4 out of 10 passes
-  over the bridge (PC and Android). Ruled out so far: the frame time function in the interpreter, 25-bit rounding of
-  `frC` in multiplications and the linear reinterpretation of the occlusion map. Next step: capture the occlusion map
-  frame by frame around the blackout.
-- **Assassin's Creed IV, cutscenes:** comparing with the PC build; the long swords hang straight down the same way on PC
-  and on the RP5, not yet confirmed as a bug.
-- **Odin 2 Mini on Turnip:** Tekken Tag Tournament 2 is black at the opening with MrPurple T30; Batman and Watch Dogs
-  hung in some of the runs. StevenMXZ's Turnip 27.0 R2 crashes inside the driver compiling Ninja Gaiden 3 pipelines.
-- **Ninja Gaiden 3 on Turnip:** dark floating heads and a blown-out sky remain after the depth of field fix.
-- **Need for Speed: Most Wanted U:** finding the root cause of the white foliage (the community pack hides it). Without
-  the update (v0) the pack doesn't help: white foliage and lights at night, darker picture; v32 is fine. Not a code
-  regression (v0.1 does the same on v0) and not the shader cache; the same alpha test in the other three lighting
-  shaders didn't help. Next: find which draw writes the white foliage on v0 (marker shaders) and compare v0/v32 shader
-  dumps. Until then, v32 is required.
-- **Xenoblade Chronicles X on the Qualcomm system driver:** characters drawn as white silhouettes (driver bug); use
-  Turnip for now.
-- **Mali in general:** the POCO X6 Pro (Mali-G615) is now a main test device; the RG Cube, kept in its economy CPU
-  mode, stays the reference for weaker Mali devices.
+- **Watch Dogs:** localized green bloom/reflection artifact on the wet stadium floor; Qualcomm System Gen8 and unpatched Turnip Gen8 V39 still hit compiler OOM at boot (~3.2 GB RSS) on Adreno 830; gets stuck compiling streamout shaders on RG Cube (Mali-G57).
+- **The Binding of Isaac: Rebirth (USA):** room floor FBO renders empty/partial (0 or 1 of 4 quadrants) on both Adreno and Mali (no crash).
+- **Splinter Cell: Blacklist:** in missions only the sky and ground are drawn (same problem as official Cemu); intermittent guest heap corruption observed in 1 of 2 runs on POCO.
+- **The Legend of Zelda: The Wind Waker HD on RG Cube (Mali `r40p0`):** 3D scenes render solid red on the proprietary Mali driver (use `PanVK-FristOneRR v3.7.0`).
+- **FIFA 13:** black pitch and stadium on every GPU (official Cemu #1907); occasional crash in the game's audio thread on the RP5 (~3 of 10 runs).
+- **Mario Kart 8 on Mi A3 (Adreno 610):** closes on race load (Qualcomm driver fault / Turnip T19 reboot).
+- **Ninja Gaiden 3 on Turnip:** dark floating heads and a blown-out sky remain in some scenes.
+- **Xenoblade Chronicles X on the Qualcomm system driver:** characters drawn as white silhouettes (driver bug; use Turnip).
+- **Pokkén Tournament on Odin 3 (Qualcomm system driver):** arena turns into colored noise in battles (use Turnip).
 
 ## Planned
 
-- Fixed-scene measurements on the Odin 3 and the AYN Thor.
-- Testing the Samsung Xclipse custom drivers on an Exynos device.
+- Fixed-scene measurements on the AYN Thor and Samsung Xclipse devices.
 - Frame generation on the GamePad screen too, and a quick button for it in the in-game menu.
 - Wider compatibility testing on the main Wii U games and a public compatibility list.
 - An in-game "mark a problem" button that saves a screenshot and a marker in the log for bug reports.
 - Streamout on Mali drivers that have neither vertex pipeline stores nor transform feedback (for example through a
   compute pass).
 - GPU features found missing while testing: compute draw calls, alpha-to-mask (`GX2SetAlphaToMaskReg`),
-  `GX2ExpandDepthBuffer`, and `SQ_VTX_SEMANTIC_CLEAR`, which is never applied.
-- More CPU-side performance: Breath of the Wild and Mario Kart 8 on the RP5 are limited by the main PowerPC core and the
-  render thread, not by the GPU.
+  `GX2ExpandDepthBuffer`, and `SQ_VTX_SEMANTIC_CLEAR`.
+- More CPU-side performance for the main PowerPC core and render thread.
 - Keep following official Cemu `main`.

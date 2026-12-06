@@ -4,20 +4,20 @@
 
 # Roadmap de Fractal
 
-Estado: **v0.2-beta (en preparación)**, noviembre de 2026; el [changelog](../CHANGELOG.md) (en inglés) lista los cambios
+Estado: **v0.3-beta**, diciembre de 2026; el [changelog](../CHANGELOG.md) (en inglés) lista los cambios
 de cada versión. Cada corrección en *Hecho* enlaza al commit que la hizo, y las cifras salen de las mediciones escritas
 en esos commits.
 
 ## De dónde viene Fractal
 
 - **Base:** el port de Android de Cemu hecho por SSimco (`android-port`, punto del fork `8759323e`, 2026-04-27).
-- **Cemu oficial incorporado:** los 220 commits de `main` de `cemu-project/Cemu` hasta `3b103161` (2026-11-04), en `7c02ce75`.
-- **Trabajo de Fractal:** unos 240 commits desde 2026-11-08: interfaz, drivers, entrada, renderizador, recompilador,
+- **Cemu oficial incorporado:** los 220 commits de `main` de `cemu-project/Cemu` hasta `3b103161` (2026-11-04), en `7c02ce75`, además de correcciones selectivas posteriores.
+- **Trabajo de Fractal:** unos 360 commits desde 2026-11-08: interfaz, drivers, entrada, renderizador, recompilador,
   código ARM/NEON, correcciones de juegos y herramientas de depuración.
 
-Dispositivos de prueba: **Retroid Pocket 5** (Snapdragon 865, Adreno 650), **POCO X6 Pro** (Dimensity 8300 Ultra,
-Mali-G615 MC6) y **Xiaomi Mi A3** (Snapdragon 665, Adreno 610). Los resultados anteriores también vienen de la **Anbernic
-RG Cube** (Unisoc T820, Mali-G57 MC4), que sigue como referencia para dispositivos Mali más débiles.
+Dispositivos de prueba: **AYN Odin 3** (Snapdragon 8 Elite, Adreno 830), **Retroid Pocket 5** (Snapdragon 865, Adreno 650),
+**POCO X6 Pro** (Dimensity 8300 Ultra, Mali-G615 MC6), **Anbernic RG Cube** (Unisoc T820, Mali-G57 MC4) y
+**Xiaomi Mi A3** (Snapdragon 665, Adreno 610).
 
 ---
 
@@ -54,6 +54,13 @@ Estos bugs están en código que Fractal comparte con la versión de PC de Cemu,
 | Disney Infinity 3.0 | Se detenía en `getsockname` con un socket que el emulador no conoce | Devuelve -1 con `EINVAL`, o el error del host | [`6b27c9ae`](https://github.com/dfdx047/Fractal/commit/6b27c9ae) |
 | Disney Infinity 3.0, Cars 3 | Se detenía cuando el heap de 164 MB de la caché de buffers se llenaba de rangos de streamout | Como último recurso se descartan los rangos de streamout sin uso durante 2 cuadros (POCO 3 de 3 y RP5 sin cierres); la asignación solo se repite tras un fallo | [`146fdb6e`](https://github.com/dfdx047/Fractal/commit/146fdb6e), [`eca58396`](https://github.com/dfdx047/Fractal/commit/eca58396) |
 | ZombiU (EE. UU.) | Pantalla negra al iniciar con la actualización v32, también en Cemu para PC. La wiki de Cemu dice que se quite la actualización, lo que un .wua no permite | El juego inicia sin esa actualización (queda en el log); intro y juego en el POCO | [`b6cf7c8b`](https://github.com/dfdx047/Fractal/commit/b6cf7c8b) |
+| Assassin's Creed III | Explosión de ragdoll y apagón `#060E17`; terreno/rocas azules en multi-core | Corregido el asignador de registros IML `IMLRA_TrimRangeToUse` que descartaba cargas `R_NAME` antes de `CJUMP`/`JUMP` (dejando funciones Havok leyendo FPRs sin inicializar); consultas de oclusión CPU conservadoras distintas de cero (`GX2`). 60,1 / 56,4 FPS en Odin 3, 31,3 FPS en POCO con 0 apagones | [`01d39116`](https://github.com/dfdx047/Fractal/commit/01d39116), [`0d665ab9`](https://github.com/dfdx047/Fractal/commit/0d665ab9) |
+| Assassin's Creed IV: Black Flag | Apagones frecuentes en el puente y descarte de geometría | Consultas de oclusión CPU conservadoras distintas de cero (`GX2`) + portes `MFTB`/`STWCX`. 0/5 apagones en el puente a 59,4–59,8 FPS en Odin 3 | [`01d39116`](https://github.com/dfdx047/Fractal/commit/01d39116), [`85c0b8c5`](https://github.com/dfdx047/Fractal/commit/85c0b8c5) |
+| Bayonetta 2 | Cierre `SIGTRAP` en builds Release a los ~42 s de juego | Eliminado `assert_dbg()` heredado en `snd_core::AXSetVoiceDeviceMix(AX_DEV_RMT)` + portes `AX_DEV_RMT` / DRC + perfil `drawdone=false` | [`ac179ef1`](https://github.com/dfdx047/Fractal/commit/ac179ef1), [`54d79339`](https://github.com/dfdx047/Fractal/commit/54d79339), [`14a1e5f9`](https://github.com/dfdx047/Fractal/commit/14a1e5f9), [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f) |
+| Need for Speed: Most Wanted U (v0) | Los paquetes gráficos con shaders personalizados ("Bloom Fix") dejaron de coincidir tras los cambios de `auxHash` | Mantenido respaldo `legacyAuxHash` en `GraphicPack2::FindCustomShaderSource` (funciona en v0 y v32) | [`17858057`](https://github.com/dfdx047/Fractal/commit/17858057) |
+| Batman: Arkham Origins, todos los juegos | `SIGSEGV` intermitente en `LatteTextureViewVk::CreateView` / descriptor sets | `~LatteTextureViewVk()` y `descriptorSets_untrack()` limpian punteros pendientes en `boundTexture`, `dsViewSubst` y estado activo de DS | [`9497407f`](https://github.com/dfdx047/Fractal/commit/9497407f) |
+| Tekken Tag Tournament 2 | Faltaban workarounds visuales de upstream | Portados workarounds por Title ID de upstream (readback 64x64 RGBA8 de luminancia, sesgo alpha-test, bloqueo async en quads sin Z) + readbacks BC1/genérico | [`f3b3756c`](https://github.com/dfdx047/Fractal/commit/f3b3756c), [`c818bc72`](https://github.com/dfdx047/Fractal/commit/c818bc72) |
+| The Amazing Spider-Man | Cierre en Release en `LatteCP_itSetRegistersGeneric/2` y deadlock multi-core en `__ghsLock` (issue #17) | Protección de límites en escrituras de registros en Release; `std::recursive_mutex` sustituido por `OSMutex` del guest en `__ghsLock()`/`__ghsUnlock()` | [`baa694c1`](https://github.com/dfdx047/Fractal/commit/baa694c1) |
 
 También en código compartido: el recompilador ahora maneja `psq_lx`/`psq_stx` y sus formas con update, que el Cemu
 oficial envía al intérprete ([`9107127b`](https://github.com/dfdx047/Fractal/commit/9107127b); en The Amazing Spider-Man 2
@@ -113,6 +120,11 @@ y la cubierta del barco. Todavía no identificamos qué cambio marca la diferenc
 | Teslagrad | 770 funciones en el intérprete y el hilo del recompilador al 99 % en la Adreno 610 | Más instrucciones recompiladas y funciones enormes traducidas en ventanas (ver la sección del recompilador): 1 % low 3,7 → 10,3 fps en el Mi A3, luego 0 funciones en el intérprete | [`66f59e89`](https://github.com/dfdx047/Fractal/commit/66f59e89), [`85b29bd9`](https://github.com/dfdx047/Fractal/commit/85b29bd9) |
 | Todos los juegos | Los ajustes cambiados en el menú del juego se sobrescribían con la copia antigua de la biblioteca | Cada guardado de la biblioteca relee antes el archivo si cambió en el disco | [`e91a7121`](https://github.com/dfdx047/Fractal/commit/e91a7121) |
 | Todos los juegos | La app se cerraba al iniciar en ROMs personalizadas que niegan `Android/data` (issue #1 en GitHub) | Los errores de carpeta van al log en vez de cerrar la app; la carpeta por defecto pasa a la carpeta privada de la app | [`42a2fbd7`](https://github.com/dfdx047/Fractal/commit/42a2fbd7), [`5f607b21`](https://github.com/dfdx047/Fractal/commit/5f607b21) |
+| Watch Dogs | Sobreexposición, colisiones de caché de vertex shader y OOM del compilador en Adreno 830 | `auxHash` completo (`SQ_VTX_SEMANTIC`, `SPI_PS_IN_CONTROL_1`, dimensión/int de textura, podado a fetches activos y front-face), `relread_select=0` en streamout, `PSInputTable` local en GS `RECTS`. 52,39 FPS en Odin 3 Turnip Gen8 | [`6f0aaa8d`](https://github.com/dfdx047/Fractal/commit/6f0aaa8d), [`0dd9c5ba`](https://github.com/dfdx047/Fractal/commit/0dd9c5ba), [`38ad1151`](https://github.com/dfdx047/Fractal/commit/38ad1151), [`b396d16e`](https://github.com/dfdx047/Fractal/commit/b396d16e) |
+| Mario Kart 8 | Hard reboot en Snapdragon 865 / Adreno 650 (RP5 / Galaxy S20 FE, issue #18) | Los perfiles por defecto desactivan `turnipSysmem` en las tres regiones de Mario Kart 8 | [`5179a4de`](https://github.com/dfdx047/Fractal/commit/5179a4de) |
+| PowerVR BXM-8-256 | Cierre en `vkCreateGraphicsPipelines` (issues #15, #25) | Detecta `vendorID == 0x1010`, recorta ranuras `VK_ATTACHMENT_UNUSED`, pasa `nullptr` en depth/stencil sin uso, protege `depthClampEnable` y desactiva compilación multihilo/feedback problemática | [`859caea3`](https://github.com/dfdx047/Fractal/commit/859caea3) |
+| Todos los juegos (pantallas externas) | Emulación atascada en el diálogo de carga con pantallas USB-C / modo escritorio (issue #22) | Ventana modal sustituida por overlay Compose en `EmulationActivity`, montando `MainSurface` de inmediato y gestionando `onNewIntent` / `configChanges` / 0x0 | [`c74edbfa`](https://github.com/dfdx047/Fractal/commit/c74edbfa) |
+| Arranque de la biblioteca | Race condition / UAF en `GameTitleLoader` (issue #23) | Acceso sincronizado a `m_gameInfos`, `m_titlesToLoad` y `m_gameTitleLoadedCallback` bajo `m_threadMutex` | [`411704f9`](https://github.com/dfdx047/Fractal/commit/411704f9) |
 
 ### Renderizador (Vulkan) para GPUs móviles por bloques
 
@@ -148,6 +160,9 @@ trabajo evita cortar passes.
 - Caché de buffers: los rangos de streamout se descartan como último recurso cuando el heap se llena
   ([`146fdb6e`](https://github.com/dfdx047/Fractal/commit/146fdb6e), [`eca58396`](https://github.com/dfdx047/Fractal/commit/eca58396)).
 - Sin `present_wait` en PanVK ([`45be70a4`](https://github.com/dfdx047/Fractal/commit/45be70a4)); render targets `A2_B10_G10_R10` asignados ([`71f3a05a`](https://github.com/dfdx047/Fractal/commit/71f3a05a)).
+- **Optimizaciones Mali CSF y Turnip:** `vkpipeline.bin` etiquetado por familia de GPU y `LOAD_OP_DONT_CARE` en copias de superficie completa ([`94b793eb`](https://github.com/dfdx047/Fractal/commit/94b793eb)), barreras de imagen fragment-only en Mali ([`67f4643f`](https://github.com/dfdx047/Fractal/commit/67f4643f)), sin `sem_chain` + `depth_store_none` + evitar cortes de pass en self-dependencies en Mali CSF ([`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f)) y activados por defecto en Mesa Turnip + carga GPU por sysfs KGSL ([`44640dad`](https://github.com/dfdx047/Fractal/commit/44640dad)).
+- **Command buffer de prólogo y agrupación de barreras:** copias `bufferCache_upload` y `texture_copyImageSubData` no usadas en el cmdbuf actual van a `m_prologueCommandBuffers` ([`cc877c66`](https://github.com/dfdx047/Fractal/commit/cc877c66), [`3be21c9d`](https://github.com/dfdx047/Fractal/commit/3be21c9d), [`a3d54fca`](https://github.com/dfdx047/Fractal/commit/a3d54fca)); agrupación de barreras src+dst ([`d4f67a6b`](https://github.com/dfdx047/Fractal/commit/d4f67a6b)); `copy_via_buffer=0` por defecto en Mali ([`7edd9b16`](https://github.com/dfdx047/Fractal/commit/7edd9b16)); límite de hilos al precargar `vkpipeline.bin` ([`05e3c98b`](https://github.com/dfdx047/Fractal/commit/05e3c98b)).
+- **Estado, texturas y despacho del BufferCache:** omisión de sync dinámico sobrescrito y agrupación de slices ([`515328ab`](https://github.com/dfdx047/Fractal/commit/515328ab)), deduplicación de scissor/blend-constant y binds contiguos de VB ([`65355f1f`](https://github.com/dfdx047/Fractal/commit/65355f1f)), hash ARMv8 CRC32C y escritura directa ociosa ([`466c05de`](https://github.com/dfdx047/Fractal/commit/466c05de), [`a755e579`](https://github.com/dfdx047/Fractal/commit/a755e579)), caché de marcado de texturas por DS y omisión de UBs limpios ([`9fcfd316`](https://github.com/dfdx047/Fractal/commit/9fcfd316)), MRU de 8 nodos en BufferCache ([`f1fe8d03`](https://github.com/dfdx047/Fractal/commit/f1fe8d03)), conteo exacto de páginas de streamout + liberación diferida ([`44747bd7`](https://github.com/dfdx047/Fractal/commit/44747bd7)) y 2048 cubos potencia de 2 en `LatteTextureView` ([`fabeb6df`](https://github.com/dfdx047/Fractal/commit/fabeb6df)).
 
 ### Recompilador PowerPC → ARM64
 
@@ -166,6 +181,8 @@ trabajo evita cortar passes.
   ([`66f59e89`](https://github.com/dfdx047/Fractal/commit/66f59e89)).
 - `subfme`, `divwo`/`divwuo` y `bcl 20`: Disney Infinity 2.0 145 → 0 y Teslagrad 157 → 0 funciones en el intérprete
   ([`85b29bd9`](https://github.com/dfdx047/Fractal/commit/85b29bd9)).
+- Porte del seguimiento completo de rangos en invalidación (`922f617`) ([`1e48403a`](https://github.com/dfdx047/Fractal/commit/1e48403a)) y corrección de bordes en `IMLRA_TrimRangeToUse` ([`0d665ab9`](https://github.com/dfdx047/Fractal/commit/0d665ab9)).
+- **3 oleadas de optimización del codegen ARM64:** inmediatos lógicos, `rev16`, reuso de flags `fcmp` ([`a0530309`](https://github.com/dfdx047/Fractal/commit/a0530309)); `fres`/`frsqrte`/`ps_res`/`ps_rsqrte` inline ([`42ebef32`](https://github.com/dfdx047/Fractal/commit/42ebef32)); `ubfx`/`ubfiz` y `rlwinm`/`rlwimi` de 3 operandos ([`ab8377bb`](https://github.com/dfdx047/Fractal/commit/ab8377bb)); `bic`/`orn`/`eon`/`mvn` ([`82892df6`](https://github.com/dfdx047/Fractal/commit/82892df6)); FPU/PS de 3 operandos + `fmadd`/`fnmsub` ([`94d0edab`](https://github.com/dfdx047/Fractal/commit/94d0edab)); fusión `ands`/`bics`, acarreo directo, rutas frías en `divw`, dedup `frsp` y `ps_cmpo0/1` ([`7eb86634`](https://github.com/dfdx047/Fractal/commit/7eb86634)). Elimina `372.523` instrucciones ARM64 (`-1,49 MB`) en BotW.
 
 ### Extensiones ARMv8 y NEON
 
@@ -247,6 +264,9 @@ trabajo evita cortar passes.
 - Música del menú por tema con un bucle sin cortes, sonidos del menú, y música y efectos propios del usuario
   ([`98364ff2`](https://github.com/dfdx047/Fractal/commit/98364ff2), [`f1d24be9`](https://github.com/dfdx047/Fractal/commit/f1d24be9), [`c8e0da47`](https://github.com/dfdx047/Fractal/commit/c8e0da47)).
 - Los botones de los diálogos reparten el ancho o se apilan ([`af271be2`](https://github.com/dfdx047/Fractal/commit/af271be2)).
+- **Carrusel 3D esmerilado Xbox 360, renovación de Ajustes y actualizador automático (#19):** ajustes reorganizados por categorías, comprobación/descarga/instalación de releases de GitHub en la app y diseño adaptable para vertical y pantallas 1:1 ([`095541c7`](https://github.com/dfdx047/Fractal/commit/095541c7), [`2394fa9a`](https://github.com/dfdx047/Fractal/commit/2394fa9a)).
+- **Estilos del carrusel selecionables y nueva pestaña "Acerca de Fractal":** 6 estilos de carátula (*Pila 3D esmerilada*, *Cristal esmerilado intenso*, *Plano esmerilado*, *Pila 3D nítida*, *Clásico plano*, *Destacado limpio*) + interruptor *Arte de fondo del juego* en Apariencia, y nueva pantalla *Acerca de Fractal* limpia con botones oficiales de YouTube, Discord, Ko-fi y GitHub + página aparte de *Bibliotecas y avisos legales* ([`924c0319`](https://github.com/dfdx047/Fractal/commit/924c0319)).
+- **Ahorrar batería en SoCs all-big:** mantiene los hilos fuera de los núcleos prime (`0x3f`) en Snapdragon 8 Elite cuando *Ahorrar batería* está activo ([`2fca1f61`](https://github.com/dfdx047/Fractal/commit/2fca1f61)).
 
 ### Drivers de GPU
 
@@ -254,7 +274,7 @@ trabajo evita cortar passes.
   ([`3927b698`](https://github.com/dfdx047/Fractal/commit/3927b698)); drivers experimentales para Mali, más fuentes,
   vuelta automática al driver del sistema ([`7ce49626`](https://github.com/dfdx047/Fractal/commit/7ce49626),
   [`9e8cf0c3`](https://github.com/dfdx047/Fractal/commit/9e8cf0c3)); página por desarrollador con el Turnip de MrPurple666
-  primero, drivers y paquetes gráficos en la configuración inicial ([`0386ec86`](https://github.com/dfdx047/Fractal/commit/0386ec86)).
+  primeiro, drivers y paquetes gráficos en la configuración inicial ([`0386ec86`](https://github.com/dfdx047/Fractal/commit/0386ec86)); variantes Samsung OneUI Turnip ofrecidas incluso cuando la generación de Adreno es desconocida (#21) ([`095541c7`](https://github.com/dfdx047/Fractal/commit/095541c7), [`393e831c`](https://github.com/dfdx047/Fractal/commit/393e831c)).
 - GPUs Samsung Xclipse detectadas, con drivers RADV personalizados de cinco fuentes; aún sin probar en un dispositivo
   Xclipse ([`8da0d804`](https://github.com/dfdx047/Fractal/commit/8da0d804)).
 - Paquete universal de PanVK de faux123 para Mali ([`45be70a4`](https://github.com/dfdx047/Fractal/commit/45be70a4)).
@@ -269,7 +289,7 @@ trabajo evita cortar passes.
 - Mandos físicos asignados automáticamente ([`841f97a3`](https://github.com/dfdx047/Fractal/commit/841f97a3),
   [`e1698c63`](https://github.com/dfdx047/Fractal/commit/e1698c63)); HOME en el botón Mode/Guide
   ([`b343cab3`](https://github.com/dfdx047/Fractal/commit/b343cab3)); atajos ([`571c9d87`](https://github.com/dfdx047/Fractal/commit/571c9d87)).
-- Los toques rápidos en los botones en pantalla ya no se pierden ([`8929b786`](https://github.com/dfdx047/Fractal/commit/8929b786)).
+- Los toques rápidos en los botones en pantalla ya no se pierden ([`8929b786`](https://github.com/dfdx047/Fractal/commit/8929b786)); multitáctil por puntero y `slideBetweenButtons` corregidos (#12) ([`5e2c9e86`](https://github.com/dfdx047/Fractal/commit/5e2c9e86)).
 - Tipo de mando por juego (GamePad / Pro / Classic / Wiimote), un aviso único cuando el juego puede ignorar la
   configuración, opción de distribución de botones de Nintendo ([`5e6c4e42`](https://github.com/dfdx047/Fractal/commit/5e6c4e42)).
 
@@ -328,65 +348,36 @@ condiciones cambian entre commits (driver, perfil de CPU), así que compara cada
 | BC1-BC3 como ASTC 4x4 en drivers sin BCn | Mi A3 (driver de Qualcomm), POCO (Mali) | Texturas de SM3DW 272 → 144 MB; Captain Toad 35,9 → 37,2 fps; Batman AC 37,8 → 38,8 fps | [`e7ca709f`](https://github.com/dfdx047/Fractal/commit/e7ca709f) |
 | Copias de streamout al final del render pass | POCO (Mali, PanVK) | BO2 17,2 → 34,6 fps (Mali), 3,0 → 15,7 (PanVK); Sonic Racing 20,8 → 22,7 | [`451ecf49`](https://github.com/dfdx047/Fractal/commit/451ecf49) |
 | Las limpiezas de memoria saltan páginas ya en cero | Mi A3 | RAM de MK8 1410 → 997 MB a los 100 s; WD salta 512 MB de limpiezas | [`e4ae9d51`](https://github.com/dfdx047/Fractal/commit/e4ae9d51) |
+| Mali CSF + cmdbuf de prólogo + agrupación de barreras + `copy_via_buffer=0` | POCO X6 Pro, BotW (540p) | 14,6 → 27,8 fps (+90,4%), -90,9% tirones >50 ms (`789 → 72`) | [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f), [`cc877c66`](https://github.com/dfdx047/Fractal/commit/cc877c66), [`7edd9b16`](https://github.com/dfdx047/Fractal/commit/7edd9b16) |
+| Mali CSF + corrección de cierre de audio | POCO X6 Pro, Bayonetta 2 (720p) | 40,8 → 53,8 fps (+31,9%), +51,2% 1% low, 0 cierres | [`75fa8b8f`](https://github.com/dfdx047/Fractal/commit/75fa8b8f), [`ac179ef1`](https://github.com/dfdx047/Fractal/commit/ac179ef1) |
+| Pila JIT ARM64 + Vulkan/BufferCache/TextureView | Odin 3, BotW (1080p FPS++) | 54,56 → 60,0 fps (+10,0%), -372.523 instrucciones ARM64 | [`466c05de`](https://github.com/dfdx047/Fractal/commit/466c05de), [`9fcfd316`](https://github.com/dfdx047/Fractal/commit/9fcfd316), [`fabeb6df`](https://github.com/dfdx047/Fractal/commit/fabeb6df) |
+| Ahorrar batería evitando núcleos prime en Snapdragon 8 Elite | Odin 3, BotW (1080p) | 13,98 → 11,05–11,78 W (-15,7% a -21,0%), 1% low 48,0 → 54,2 fps | [`2fca1f61`](https://github.com/dfdx047/Fractal/commit/2fca1f61) |
+| Turnip por defecto `sem_chain=0`, `depth_store_none=1`, `frag_only_barriers=1` | RP5 (PurpleVK 25.1), BotW (720p) | 24,46 → 27,18 fps (+11,1%), -71% esperas de `vkQueueSubmit` en CPU | [`44640dad`](https://github.com/dfdx047/Fractal/commit/44640dad) |
+| Optimizaciones JIT ARM64 + Mali/BufferCache | RG Cube, Darksiders II / Injustice | 10,36 → 15,1 fps (+45,8%) / 36,33 → 41,0 fps (+12,9%) | [`7eb86634`](https://github.com/dfdx047/Fractal/commit/7eb86634), [`f1fe8d03`](https://github.com/dfdx047/Fractal/commit/f1fe8d03) |
 
 ---
 
 ## En curso
 
-- **Profiling de CPU en Mali:** en el POCO X6 Pro (Bayonetta 2, Breath of the Wild, Xenoblade X, AC III) el bucle
-  ocioso del núcleo PowerPC principal pasa cerca de la mitad del tiempo leyendo el reloj y tomando los bloqueos del timer
-  y del audio. Quitar esos bloqueos de la espera no dio fps en el RP5, el POCO ni el Mi A3, así que quedó fuera; lo
-  siguiente es el hilo de render.
-- **Need for Speed: Most Wanted U en el POCO:** un cierre durante el juego con una build anterior, no visto otra vez en
-  7 pruebas.
-- **The Binding of Isaac: Rebirth (USA):** funciona (sonido, sin cierres, 58,7 fps en el RP5) con la imagen negra en
-  todos los teléfonos; la vista del GamePad y la corrección del logic op no lo cambian.
-- **FIFA 13 en el RP5:** cierre en el hilo de audio del juego (lee la dirección 0) en unas 3 de 10 pruebas, con
-  cualquier driver.
-- **Splinter Cell: Blacklist:** en las misiones solo se dibujan el cielo y el suelo (la wiki de compatibilidad de Cemu
-  cita el mismo problema). Descartado por ahora: occlusion queries, la pirámide hi-Z y las consultas de mapeo de memoria.
-- **Assassin's Creed III en el POCO:** el terreno y las rocas cercanas salen azul oscuro liso; en multi-core el juego no
-  envía el draw del terreno, en single-core sí se dibuja.
-- **Watch Dogs en Turnip:** un fallo de página de la GPU en una escritura de streamout puede colgar la GPU tras unos
-  25 minutos. El driver del sistema no está afectado.
-- **Watch Dogs sobreexpuesto en Android:** desde la sala de Maurice la exposición automática puede quedarse demasiado
-  clara en cerca de la mitad de las sesiones, en Turnip y en el driver del sistema; la build de PC no está afectada.
-  Descartado por ahora: NaN/Inf en los pixel shaders, draws omitidos durante la compilación asíncrona de pipelines y
-  readback de texturas.
-- **Watch Dogs en Mali** (RG Cube): el hilo de renderizado se queda compilando los enormes shaders de streamout; menú en
-  bloques e intro negra.
-- **Assassin's Creed IV, apagón en la selva:** tras la corrección del `fsel` el mundo todavía queda negro en cerca de 4
-  de cada 10 pasadas por el puente (PC y Android). Descartado por ahora: la función de tiempo de cuadro en el
-  intérprete, el redondeo de 25 bits de `frC` en las multiplicaciones y la reinterpretación lineal del mapa de oclusión.
-  Siguiente paso: grabar el mapa de oclusión cuadro a cuadro alrededor del apagón.
-- **Assassin's Creed IV, cinemáticas:** comparando con la build de PC; las espadas largas cuelgan rectas igual en PC y
-  en la RP5, aún no confirmado como bug.
-- **Odin 2 Mini en Turnip:** Tekken Tag Tournament 2 queda negro en el inicio con MrPurple T30; Batman y Watch Dogs se
-  colgaron en parte de las ejecuciones. El Turnip 27.0 R2 de StevenMXZ se cierra dentro del driver al compilar
-  pipelines de Ninja Gaiden 3.
-- **Ninja Gaiden 3 en Turnip:** cabezas oscuras flotando y cielo quemado siguen tras la corrección de la profundidad de
-  campo.
-- **Need for Speed: Most Wanted U:** encontrar la causa raíz del follaje blanco (el paquete de la comunidad lo oculta).
-  Sin la actualización (v0) el paquete no sirve: follaje y luces blancos de noche, imagen más oscura; la v32 sale bien.
-  No es una regresión del código (la v0.1 hace lo mismo en v0) ni la caché de shaders; la misma prueba de alpha en los
-  otros tres shaders de luz no sirvió. Siguiente paso: encontrar qué draw escribe el follaje blanco en v0 (shaders
-  marcadores) y comparar los dumps de shaders de v0 y v32. Hasta entonces, hace falta la v32.
-- **Xenoblade Chronicles X con el driver del sistema de Qualcomm:** personajes como siluetas blancas (bug del driver);
-  por ahora usa Turnip.
-- **Mali en general:** el POCO X6 Pro (Mali-G615) es ahora dispositivo de prueba principal; la RG Cube, en su modo
-  económico de CPU, sigue como referencia para dispositivos Mali más débiles.
+- **Watch Dogs:** artefacto verde localizado en el suelo mojado del estadio; Qualcomm System Gen8 y Turnip Gen8 V39 sin parche siguen agotando memoria del compilador al iniciar (~3,2 GB RSS) en Adreno 830; se queda compilando shaders de streamout en RG Cube (Mali-G57).
+- **The Binding of Isaac: Rebirth (EE. UU.):** el FBO del suelo de la sala sale vacío o parcial (0 o 1 de 4 cuadrantes) tanto en Adreno como en Mali (sin cierres).
+- **Splinter Cell: Blacklist:** en las misiones solo se dibujan el cielo y el suelo (mismo problema que en Cemu oficial); corrupción intermitente de heap del guest vista en 1 de 2 ejecuciones en POCO.
+- **The Legend of Zelda: The Wind Waker HD en RG Cube (Mali `r40p0`):** la escena 3D sale en rojo sólido en el driver Mali propietario (usar `PanVK-FristOneRR v3.7.0`).
+- **FIFA 13:** césped y estadio negros en cualquier GPU (Cemu oficial #1907); cierre ocasional en el hilo de audio en la RP5 (~3 de 10 ejecuciones).
+- **Mario Kart 8 en el Mi A3 (Adreno 610):** se cierra al cargar una carrera (fallo del driver Qualcomm / reinicio en Turnip T19).
+- **Ninja Gaiden 3 en Turnip:** cabezas oscuras flotando y cielo quemado siguen en ciertas escenas.
+- **Xenoblade Chronicles X con el driver del sistema de Qualcomm:** personajes como siluetas blancas (bug del driver; usar Turnip).
+- **Pokkén Tournament en Odin 3 (driver del sistema de Qualcomm):** la arena se vuelve ruido de colores en los combates (usar Turnip).
 
 ## Planeado
 
-- Mediciones con escena fija en la Odin 3 y en la AYN Thor.
-- Probar los drivers personalizados para Samsung Xclipse en un dispositivo Exynos.
+- Mediciones con escena fija en la AYN Thor y en dispositivos Samsung Xclipse.
 - Generación de fotogramas también en la pantalla del GamePad y un botón rápido para ella en el menú del juego.
 - Pruebas de compatibilidad en los principales juegos de Wii U y una lista pública de compatibilidad.
 - Un botón "marcar problema" dentro del juego que guarde una captura y una marca en el log para los reportes.
 - Streamout en drivers Mali sin stores en el pipeline de vértices ni transform feedback (por ejemplo con un pase de
   compute).
 - Funciones de GPU que faltan, encontradas en las pruebas: compute draw calls, alpha-to-mask (`GX2SetAlphaToMaskReg`),
-  `GX2ExpandDepthBuffer` y `SQ_VTX_SEMANTIC_CLEAR`, que nunca se aplica.
-- Más rendimiento del lado de la CPU: Breath of the Wild y Mario Kart 8 en la RP5 están limitados por el núcleo PowerPC
-  principal y el hilo de renderizado, no por la GPU.
+  `GX2ExpandDepthBuffer` y `SQ_VTX_SEMANTIC_CLEAR`.
+- Más rendimiento del lado de la CPU para el núcleo PowerPC principal y el hilo de renderizado.
 - Seguir el `main` del Cemu oficial.

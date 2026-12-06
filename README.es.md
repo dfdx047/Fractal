@@ -24,7 +24,7 @@
 </p>
 
 > [!WARNING]
-> **Fractal está en beta pública (v0.1-beta).** Muchos juegos funcionan, muchos todavía no, y el mismo juego puede
+> **Fractal está en beta pública (v0.3-beta).** Muchos juegos funcionan, muchos todavía no, y el mismo juego puede
 > comportarse distinto en otro dispositivo o driver de GPU. Haz copias de seguridad de tus partidas y
 > [cuéntanos lo que encuentres](#cómo-reportar-errores).
 
@@ -50,33 +50,55 @@
 
 ## Destacados
 
-- **Hecho para portátiles.** Todas las pantallas funcionan con mando, con una leyenda de botones de una línea y diseños
-  que caben en pantallas bajas en horizontal (Retroid Pocket, Anbernic, AYN) y en teléfonos en vertical.
-- **Cinco temas:** Solid, Liquid Glass, Blur, Material You y Synthwave, con fondos estáticos o animados (o una imagen
-  tuya) y una animación de inicio para cada tema.
+- **Hecho para portátiles y teléfonos.** Todas las pantallas funcionan con mando, con una leyenda de botones de una
+  línea y diseños adaptativos que caben en consolas portátiles horizontales (Retroid Pocket, Anbernic, AYN), pantallas
+  cuadradas 1:1 (RG Cube) y teléfonos en vertical.
+- **Cinco temas y carrusel personalizable:** Solid, Liquid Glass, Blur, Material You y Synthwave, con fondos estáticos o
+  animados (o tu propia imagen), animación de inicio por tema, música y sonidos del menú (o tus propios audios) y un
+  carrusel 3D esmerilado inspirado en Xbox 360 con **6 estilos de carátula seleccionables** y control del **arte de
+  fondo**.
 - **Una biblioteca de verdad:** cuadrícula, carrusel o lista; tiempo de juego, última partida, favoritos y orden;
-  ajustes por juego con opciones de **Resolución y FPS** detectadas en los paquetes gráficos de la comunidad; exportar e
-  importar partidas y caché de shaders.
-- **Drivers de GPU con un toque:** catálogo de builds de Turnip para Adreno (MrPurple666, StevenMXZ, faux123, K11MCH1 y
-  otros) y drivers experimentales para Mali, elegidos en general o por juego, con vuelta automática al driver del
-  sistema si un driver no logra abrir el juego.
-- **GamePad en la segunda pantalla:** en las portátiles de dos pantallas (AYN Thor) o con un monitor externo, la
-  pantalla del GamePad pasa a la otra pantalla y acepta toques. La escala y el tamaño de la imagen del GamePad se ajustan
-  en el menú del juego.
-- **Generación de fotogramas (Lossless Scaling):** con **tu** `Lossless.dll`, multiplica la tasa de fotogramas (2x, 3x,
-  4x) o completa hasta 60, 90 o 120 FPS. Se activa, se desactiva y se ajusta desde el menú del juego.
-- **Renderizador ajustado para GPUs móviles:** menos cortes de render pass en GPUs por bloques (tile-based), compresión
-  de framebuffer (UBWC/AFBC) activa, soluciones para bugs del driver de Qualcomm y corrección de las esperas bloqueantes
-  de fence en Turnip.
-- **Recompilador ARM64 más rápido:** más instrucciones PowerPC recompiladas en lugar de interpretadas, y menos coste por bloque.
-- **Controles en pantalla** con perfiles, macros, turbo, alternar y deslizar entre botones; mandos físicos asignados
-  automáticamente; atajos (hotkeys) y un menú lateral dentro del juego.
-- **AMD FSR 1 y Snapdragon GSR** para escalado, con nitidez RCAS.
-- **Informe de depuración integrado:** cada sesión guarda un registro ligero, y un toque reúne todo lo que necesita un
-  reporte de error.
+  ajustes por juego con **Resolución y FPS** detectados en los paquetes gráficos de la comunidad; **cachés de shaders de
+  la comunidad** (descarga y envío anónimo); **carpeta de datos** personalizable (almacenamiento interno o tarjeta SD);
+  instalador de mods desde `.zip` o carpeta; exportar/importar partidas y caché de shaders.
+- **Menú en el juego y HUD de rendimiento:** activa **paquetes gráficos y trucos** con el juego en marcha, edita los
+  ajustes del juego con **Reiniciar juego** y activa el **HUD de rendimiento** con el estilo del tema (FPS, frame time,
+  uso de CPU/GPU, temperaturas, RAM, batería y consumo — con carga por sysfs KGSL en Adreno).
+- **Drivers de GPU con un toque:** catálogo de builds de Turnip para Adreno (incluyendo variantes Samsung OneUI),
+  drivers RADV personalizados para **Samsung Xclipse (Exynos)** y drivers experimentales para Mali (PanVK / malisx2), en
+  general o por juego, con vuelta automática al driver del sistema y correcciones para PowerVR BXM-8-256.
+- **GamePad en la segunda pantalla:** en portátiles de dos pantallas (AYN Thor) o monitores externos USB-C, el GamePad
+  pasa a la otra pantalla con soporte táctil, escala y tamaño ajustables en el menú del juego y montaje sin bloqueos.
+- **Generación de fotogramas (Lossless Scaling) y escalado:** con **tu** `Lossless.dll`, multiplica los fotogramas (2x,
+  3x, 4x) o completa hasta 60, 90 o 120 FPS (pidiendo la tasa de refresco más alta de la pantalla), además de AMD FSR 1
+  y Snapdragon GSR con nitidez RCAS.
+- **Optimizado para GPUs móviles y ARM64:** optimizaciones Vulkan para Mali CSF/TBDR y Mesa Turnip (command buffer de
+  prólogo, barreras fragment-only, `depth_store_none`, BC1–BC3 → ASTC 4x4, copias de streamout diferidas), aceleración
+  ARMv8 AES/CRC32C/NEON, modo **Ahorrar batería** (incluso evitando núcleos prime en SoCs all-big como Snapdragon 8
+  Elite) y recompilador PowerPC → ARM64 optimizado.
+- **Controles en pantalla y mandos físicos:** multitáctil y deslizamiento entre botones corregidos, perfiles, macros,
+  turbo, alternar y atajos; asignación automática de mandos físicos; tipo de mando por juego; calibración de giroscopio.
+- **Actualizador automático e informe de depuración:** busca e instala nuevas versiones dentro de la app y comparte
+  `debug_report.zip` ofrecido automáticamente tras cualquier cierre.
 - **English, Português (Brasil) y Español**, elegidos según el idioma del dispositivo la primera vez.
 
 ## Capturas de pantalla
+
+**Novedades de la v0.3-beta (interfaz y menús)**
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/screens/carousel-frosted-3d.png" alt="Carrusel 3D esmerilado" width="400"><br><sub>Carrusel 3D esmerilado</sub></td>
+    <td align="center"><img src="docs/images/screens/appearance-carousel-styles.png" alt="Estilos seleccionables del carrusel" width="400"><br><sub>Estilos de carátulas</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/screens/settings-v03.png" alt="Ajustes renovados con actualizador" width="400"><br><sub>Ajustes y actualizador</sub></td>
+    <td align="center"><img src="docs/images/screens/about-fractal.png" alt="Nueva pestaña Acerca de Fractal" width="400"><br><sub>Acerca de Fractal y enlaces</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/images/screens/launcher-portrait.png" alt="Lanzador adaptable en vertical" width="240"><br><sub>Lanzador en vertical</sub></td>
+  </tr>
+</table>
 
 **Temas**
 
@@ -135,6 +157,7 @@
 Fractal se desarrolla y se prueba en:
 
 - **Retroid Pocket 5**: Snapdragon 865, Adreno 650, Android 13
+- **POCO X6 Pro**: Dimensity 8300-Ultra, Mali-G615 MC6, Android 16
 - **Anbernic RG Cube**: Unisoc T820, Mali-G57 MC4, Android 13
 - **Xiaomi Mi A3**: Snapdragon 665, Adreno 610 (referencia de teléfono de gama baja)
 - **AYN Odin 2 Mini**: Snapdragon 8 Gen 2, Adreno 740, Android 13
@@ -196,15 +219,22 @@ En Android el driver de la GPU importa tanto como el emulador. Fractal permite e
 - **Driver del sistema (Qualcomm):** funciona sin instalar nada. Algunos juegos chocan con bugs de su compilador de
   shaders; Fractal sortea los encontrados hasta ahora.
 - **Turnip (Mesa):** driver de código abierto, a menudo más rápido y compatible. **Opciones › Drivers** muestra las
-  builds por desarrollador y las instala con un toque. La serie T de MrPurple666 para Adreno 6xx/7xx aparece primero y
-  es un buen punto de partida.
-- En Turnip, Fractal renderiza en la memoria del sistema por defecto (opción por juego), lo que evita cuelgues de la GPU
-  vistos con el renderizado por bloques.
+  builds por desarrollador (incluyendo variantes Samsung OneUI Turnip) y las instala con un toque. La serie T de
+  MrPurple666 para Adreno 6xx/7xx aparece primero y es un buen punto de partida.
+- En Turnip, Fractal renderiza en la memoria del sistema por defecto (opción por juego, desactivada en el perfil por
+  defecto de Mario Kart 8), lo que evita cuelgues de la GPU vistos con el renderizado por bloques, y activa
+  `sem_chain=0`, `depth_store_none=1` y `frag_only_barriers=1` por defecto.
+
+**Samsung Xclipse (Exynos)**
+
+- Las GPUs Exynos 2200/2400/2500 y 1480/1580 se detectan y ofrecen drivers RADV personalizados de cinco fuentes (aún
+  sin probar en hardware; si falla algún driver vuelve automáticamente al driver del sistema).
 
 **Mali**
 
-- El driver del sistema es el predeterminado. Los drivers personalizados (builds de PanVK y malisx2) se pueden instalar
-  desde la misma página, pero son **experimentales**.
+- El driver del sistema es el predeterminado (con optimizaciones Mali CSF/TBDR y `copy_via_buffer=0`). Los drivers
+  personalizados (builds de PanVK, incluido el paquete universal de faux123, y malisx2) se pueden instalar desde la
+  misma página, pero son **experimentales**.
 
 **Si un driver falla** al abrir un juego, Fractal lo ejecuta con el driver del sistema y, en el siguiente inicio,
 devuelve al driver del sistema el ajuste que eligió ese driver y explica el motivo. Cambiar de driver borra solo la
@@ -254,41 +284,32 @@ la TV en la pantalla del GamePad y viceversa. Las elecciones se guardan para los
 
 ## Rendimiento
 
-FPS medios / 1 % low en una escena fija de cada juego (guion de entradas repetido, caché de shaders caliente, resolución
-nativa, build final del 2026-11-15). La RP5 está en un perfil de reloj fijo y la RG Cube en el modo económico de CPU,
-para que las mediciones sean comparables; con la configuración de fábrica van más rápido.
+Resultados validados en hardware real en **v0.3-beta** (guiones de entrada repetidos, caché de shaders caliente):
 
-| Juego | RP5, Turnip (MrPurple T19) | RP5, driver del sistema | RG Cube, Mali | Odin 2 Mini, Turnip (MrPurple T30) |
-|---|---|---|---|---|
-| Ninja Gaiden 3: Razor's Edge | 38,6 / 23,8 | 41,7 / 27,8 | 32,2 / 13,0 | 60,0 / 57,5 |
-| The Amazing Spider-Man 2 | 36,9 / 22,0 | 38,1 / 21,7 | 15,0 / 11,5 | 60,0 / 57,6 |
-| Tekken Tag Tournament 2 | 46,6 / 15,8 | 41,9 / 10,3 | | |
-| Batman: Arkham Origins | 25,9 / 16,0 | 28,3 / 18,4 | | |
-| Watch Dogs | 25,9 / 10,9 | 24,3 / 9,0 | se cuelga | |
-| Assassin's Creed IV: Black Flag (inicio) | 22,1 / 13,1 | 23,1 / 13,8 | | |
+| Dispositivo (GPU / Driver) | Juego / Escena | v0.2-beta | v0.3-beta | Destacado |
+|---|---|---:|---:|---|
+| **AYN Odin 3** (`Adreno 830` / `Turnip Gen8`) | *Breath of the Wild* (`1080p` FPS++) | `54,56 FPS` | **`60,0 FPS`** | **+10,0%**, `0` >50 ms; con `Ahorrar batería`: **`11,05–11,78 W` (-15,7% a -21,0%)** y `1% low 54,2 FPS` |
+| **AYN Odin 3** (`Adreno 830`) | *AC IV: Black Flag* / *AC III* / *Watch Dogs* | Rotos / apagones | **`59,8`** / **`60,1`** / **`52,4 FPS`** | Los 3 juegos de Ubisoft corregidos (0/5 apagones en el puente en AC IV) |
+| **Retroid Pocket 5** (`Adreno 650` / `PurpleVK 25.1`) | *Breath of the Wild* (`720p`) | `24,46 FPS` *(pre-`44640dad`)* | **`27,18 FPS`** | **+11,1% FPS** (`1% low 18,31 → 20,04`), **-71%** esperas de `vkQueueSubmit` en CPU |
+| **POCO X6 Pro** (`Mali-G615` / `System r44p1`) | *Breath of the Wild* (`540p` FPS++) | `14,6 FPS` | **`27,8 FPS`** | **+90,4% FPS**, **-90,9%** tirones >50 ms (`789 → 72`) |
+| **POCO X6 Pro** (`Mali-G615` / `System r44p1`) | *Bayonetta 2* (`720p`) / *NFS MW U* (`900p`) | `40,8` / `25,9 FPS` | **`53,8`** / **`28,9 FPS`** | **+31,9%** / **+11,6%**, sin cierre de audio a los 42 s en Bayonetta 2 |
+| **Anbernic RG Cube** (`Mali-G57` / `System r40p0`) | *Darksiders II* / *Injustice* | `10,36` / `36,33 FPS` | **`15,1`** / **`41,0 FPS`** | **+45,8%** / **+12,9%**, `0` fallbacks JIT, `0` >50 ms en Injustice |
+| **Xiaomi Mi A3** (`Adreno 610` / `Turnip T30`) | *Shovel Knight* (`180p`) / *DuckTales* (`180p`) | — / `11,78 FPS` | **`60,00`** / **`50,66 FPS`** | `0` fallbacks JIT en *SM3DW*; *DuckTales* **`4,3×`** más rápido |
 
-- **Odin 2 Mini** (Snapdragon 8 Gen 2) mantiene 60 FPS en Ninja Gaiden 3 y Spider-Man 2. Tekken, Batman y Watch Dogs
-  todavía se colgaron o se cerraron en parte de las ejecuciones con Turnip, por eso quedan fuera de la tabla.
-- **Odin 3** (Snapdragon 8 Elite): Ninja Gaiden 3 (Turnip) y Assassin's Creed IV (driver del sistema) se mantienen en
-  60 FPS la mayor parte del tiempo. Las mediciones con escena fija aún están por hacer.
 - **AYN Thor:** The Wind Waker HD a 30 FPS (el límite del juego), 60 con generación de fotogramas 2x.
-- **Mi A3** (Adreno 610): Shovel Knight a 52 FPS. Los juegos 3D pesados van lentos.
-- **PC** (build de Linux de Fractal, NVIDIA): Watch Dogs 42,6 / 28,0.
+- **Barrido AAA en POCO X6 Pro (`v0.3-dev`):** *Batman: Arkham City* (`56,5 FPS`), *CoD: Black Ops II* (`46,3 FPS`), *FIFA 13* (`45,3 FPS`), *ZombiU* (`30,1 FPS`), *Resident Evil Revelations* (`29,9 FPS`), *Deus Ex HR* (`29,9 FPS`), *LEGO Batman 3* (`29,6 FPS`), *Darksiders Warmastered* (`28,7 FPS`).
 
 ## Problemas conocidos
 
-- **Assassin's Creed IV:** en la selva (la misión de encontrar al asesino, cerca del puente y la cascada) el mundo puede
-  quedar negro, solo con el HUD. La corrección del `fsel` del recompilador lo hizo mucho más raro, pero todavía pasa.
-  También en PC.
-- **Watch Dogs en Android:** a partir de la sala de Maurice la imagen puede quedar demasiado clara en cerca de la
-  mitad de las sesiones. En Turnip un fallo de página de la GPU puede colgar el juego después de unos 25 minutos. En
-  Mali la intro queda negra.
+- **Watch Dogs:** artefacto verde localizado en el suelo mojado del estadio; en Adreno 830, Qualcomm System Gen8 y Turnip Gen8 V39 sin parche siguen agotando la memoria del compilador al iniciar (~3,2 GB RSS — usa Turnip Gen8 parcheado); en RG Cube (Mali-G57) se queda compilando los enormes shaders de streamout.
+- **The Binding of Isaac: Rebirth (EE. UU.):** el FBO del suelo de la sala sale vacío o parcial (0 o 1 de 4 cuadrantes) tanto en Adreno como en Mali (sonido y juego funcionan sin cierres).
+- **Splinter Cell: Blacklist:** en las misiones solo se dibujan el cielo y el suelo (el mismo problema que en Cemu oficial); corrupción intermitente de heap del guest vista en 1 de 2 ejecuciones en el POCO.
+- **The Legend of Zelda: The Wind Waker HD en RG Cube (Mali `r40p0`):** la escena 3D sale en rojo sólido en el driver Mali propietario (se soluciona cambiando a `PanVK-FristOneRR v3.7.0`).
+- **FIFA 13:** césped y estadio negros en cualquier GPU (Cemu oficial #1907); cierre ocasional en el hilo de audio en la RP5 (~3 de 10 ejecuciones).
+- **Mario Kart 8 en el Mi A3 (Adreno 610):** se cierra al cargar una carrera (fallo del driver Qualcomm / reinicio en Turnip T19).
 - **Ninja Gaiden 3 en Turnip:** algunas cabezas oscuras y el cielo quemado en ciertas fases.
-- **Need for Speed: Most Wanted U sin su actualización (v0):** de noche el follaje y las luces salen blancos, quemados,
-  y la imagen puede verse oscura, porque el paquete "Bloom Fix" solo corrige el juego con la actualización v32
-  instalada. Por ahora, instala la actualización v32.
-- **Xenoblade Chronicles X con el driver del sistema de Qualcomm:** los personajes se ven como siluetas blancas; usa
-  Turnip.
+- **Xenoblade Chronicles X con el driver del sistema de Qualcomm:** los personajes se ven como siluetas blancas; usa Turnip.
+- **Pokkén Tournament en Odin 3 (driver del sistema de Qualcomm):** la arena se vuelve ruido de colores en los combates; usa Turnip.
 - **Mali:** más lenta y con más problemas que Adreno; los drivers personalizados para Mali son experimentales.
 
 La lista completa, con lo que está en curso, está en el [roadmap](docs/ROADMAP.es.md#en-curso).
@@ -309,21 +330,24 @@ La lista completa, con lo que está en curso, está en el [roadmap](docs/ROADMAP
 
 ## Qué corrige Fractal
 
-Fractal partió del port de Android de Cemu hecho por SSimco y desde entonces sumó más de 180 commits propios, además de
+Fractal partió del port de Android de Cemu hecho por SSimco y desde entonces sumó más de 350 commits propios, además de
 un merge de la rama `main` del Cemu oficial. Parte de las correcciones están en el núcleo del emulador que comparte la
 versión de PC, así que también resuelven problemas que existen en el Cemu oficial:
 
 | Juego | Problema | Corregido con |
 |---|---|---|
-| The Amazing Spider-Man | Nunca muestra imagen ("no display" en la wiki de compatibilidad de Cemu): el juego copia los cuadros al scan buffer con `GX2CopySurface` | Los cuadros copiados así se presentan. Jugable en la build de PC de Fractal |
-| Watch Dogs | Se cierra al iniciar y durante el juego, imagen congelada desde el prólogo | Memoria de la consola reservada con la alineación que necesita el asignador del juego (el Cemu oficial tiene el mismo problema), resultados de streamout copiados de vuelta a la memoria de la consola, draws indexados con streamout en el orden del índice, sin descarte de caras en primitivas rect, carrera al iniciar corregida |
+| The Amazing Spider-Man | Nunca muestra imagen ("no display" en la wiki de compatibilidad de Cemu) y deadlock en `__ghsLock` en Android | Presentación de copias `GX2CopySurface`, protección de límites en escritas de registros y `OSMutex` del guest en `__ghsLock` |
+| Assassin's Creed III | Terreno azul, explosión de ragdoll y apagón `#060E17` | Consultas de oclusión CPU conservadoras distintas de cero (`GX2`) + corrección en el asignador IML que preserva bordes en `IMLRA_TrimRangeToUse` |
+| Assassin's Creed IV: Black Flag | Apagones en el puente y descarte de geometría | Consultas de oclusión CPU conservadoras (`GX2`) + portes `MFTB`/`STWCX` (0/5 apagones a ~60 FPS en Odin 3) |
+| Watch Dogs | Cierres al iniciar/jugar, imagen congelada, sobreexposición, colisiones VS y OOM en Gen8 | Memoria alineada a 128 KiB, readback de streamout, sin descarte en rects, carrera al iniciar corregida, `auxHash` completo y `relread_select=0` en streamout |
 | Injustice: Gods Among Us | Cuelgue de la GPU, luchadores estirados | Constantes de bucle de los shaders emuladas, offsets de streamout corregidos |
-| Need for Speed: Most Wanted U | Chasquidos y crujidos en el sonido del motor | `AXDecodeAdpcmData` implementado, historial del filtro biquad con precisión completa |
-| Todos los juegos | Los shaders precompilados al iniciar se armaban con el estado equivocado y se compilaban de nuevo durante el juego | Estado del pipeline armado a partir de los registros de la caché (el Cemu oficial tiene el mismo bug) |
+| Need for Speed: Most Wanted U | Chasquidos en el motor y follaje blanco en la versión v0 | `AXDecodeAdpcmData`, biquad con precisión completa y respaldo `legacyAuxHash` restaurando paquetes gráficos de shaders personalizados en v0 y v32 |
+| Bayonetta 2 | Cierre a los ~42 s en builds Release (`SIGTRAP`) | Eliminado `assert_dbg()` heredado en `AXSetVoiceDeviceMix(AX_DEV_RMT)` |
+| Todos los juegos | Shaders precompilados recompilados en juego; corrupción de caché al crecer | Estado del pipeline desde los registros de caché; tabla escrita junto a los datos y caché autorreparable |
 
-Y muchas correcciones para GPUs y drivers de Android: Tekken Tag Tournament 2, Assassin's Creed IV, Ninja Gaiden 3:
-Razor's Edge, Xenoblade Chronicles X, Bayonetta 2, Pokkén Tournament, Breath of the Wild y más. La lista completa, con
-los commits de cada punto, está en el [roadmap](docs/ROADMAP.es.md).
+Y muchas correcciones para GPUs y drivers de Android: Tekken Tag Tournament 2, Ninja Gaiden 3: Razor's Edge, Xenoblade
+Chronicles X, Mario Kart 8 (Adreno 650), Pokkén Tournament, Breath of the Wild, Batman: Arkham Origins, PowerVR
+BXM-8-256 y más. La lista completa, con los commits de cada punto, está en el [roadmap](docs/ROADMAP.es.md).
 
 ## Cómo reportar errores
 
@@ -367,6 +391,10 @@ Fractal se apoya en el trabajo de:
   implementación en Vulkan de la generación de fotogramas de Lossless Scaling que portó Cemu Plus.
 - **[SapphireRhodonite](https://github.com/SapphireRhodonite/Cemu)**: la base del GamePad en la segunda pantalla
   (rama `android-port-dual`).
+- **[Winlator-Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi)**, de StevenMXZ: el HUD de rendimiento portado a
+  Fractal (GPL-3.0).
+- **Comunidad y colaboradores:** todos los que comparten cachés de shaders en
+  [Fractal_Shaders](https://github.com/dfdx047/Fractal_Shaders) y reportan/prueban issues en GitHub.
 - **Proyectos de drivers de GPU** listados en la página de drivers de la app, cada uno con nombre y enlace. Fractal no
   incluye ningún driver.
 - Comunidad de los **[paquetes gráficos de Cemu](https://github.com/cemu-project/cemu_graphic_packs)**.
