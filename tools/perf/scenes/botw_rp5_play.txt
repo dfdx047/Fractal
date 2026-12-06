@@ -1,0 +1,25 @@
+# title: The Legend of Zelda Breath of the Wild
+# title_id: 00050000101c9400
+# duration: 150
+# window: 70 145
+# scene: load user Great Plateau save -> walk, pan camera, run around outdoors
+24 A
+29 A
+34 A
+39 A
+45 A
+58 LUP 4000
+64 RRIGHT 2000
+68 LUP 4000
+74 RLEFT 2000
+78 LRIGHT 3500
+84 RRIGHT 2500
+90 LUP 4500
+97 RLEFT 2500
+102 LLEFT 3500
+108 RRIGHT 2000
+114 LUP 4000
+120 RLEFT 2000
+126 LUP 4000
+133 RRIGHT 2500
+140 LUP 4000

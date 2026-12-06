@@ -1,0 +1,15 @@
+# title: The Legend of Zelda Breath of the Wild
+# title_id: 00050000101c9400
+# duration: 85
+# window: 55 82
+# scene: fast Great Plateau diagnostic (load save -> walk & pan)
+24 A
+29 A
+34 A
+39 A
+45 A
+54 LUP 3000
+60 RRIGHT 2000
+65 LUP 3000
+71 RLEFT 2000
+76 LUP 3000

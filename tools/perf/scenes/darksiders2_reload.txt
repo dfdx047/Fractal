@@ -1,0 +1,22 @@
+# title: Darksiders II
+# title_id: 000500001010ad00
+# duration: 160
+# window: 95 155
+# scene: reload existing dssave0.sav -> Continue -> real 3D gameplay movement
+35 A
+42 A
+49 A
+56 A
+63 A
+70 A
+78 A
+86 A
+98 LUP 3500
+104 RRIGHT 1500
+108 LUP 3500
+114 Y 250
+118 LRIGHT 3000
+124 RLEFT 1500
+130 LUP 3500
+136 B 250
+142 LUP 3500

@@ -1,0 +1,24 @@
+# title: MARIO KART 8
+# title_id: 000500001010ec00
+# duration: 220
+# window: 145 215
+# scene: new save -> Grand Prix 50cc, Mario, Mushroom Cup -> Mario Kart Stadium; the player stays on the grid while the race runs
+40 A
+46 A
+52 A
+58 A
+64 A
+70 A
+76 A
+82 A
+88 A
+94 A
+100 A
+142 A 70000
+150 LRIGHT 1200
+158 LLEFT 1200
+166 LRIGHT 1500
+175 LLEFT 1200
+184 LRIGHT 1500
+193 LLEFT 1200
+202 LRIGHT 1500

@@ -1,0 +1,38 @@
+# title: Super Mario Maker
+# title_id: 000500001018dc00
+# duration: 230
+# window: 130 220
+# scene: dismiss initial prompt -> enter playable title level -> run right and jump
+30 A
+40 A
+50 A
+60 A
+70 A
+80 A
+90 A
+100 A
+110 A
+120 A
+130 RIGHT 3000
+133 B 300
+136 RIGHT 3000
+140 B 300
+144 RIGHT 3000
+148 B 300
+152 RIGHT 3000
+156 B 300
+160 RIGHT 3000
+164 B 300
+168 RIGHT 3000
+172 B 300
+176 RIGHT 3000
+180 B 300
+184 LEFT 2000
+188 RIGHT 3000
+192 B 300
+196 RIGHT 3000
+200 B 300
+204 RIGHT 3000
+208 B 300
+212 RIGHT 3000
+216 B 300

@@ -1,9 +1,10 @@
 # Resumo da Run Autônoma do Fractal
 
 - **Início da run:** Terça-feira, 01/12/2026, 08:14 WET (Lisboa / UTC+0)
-- **Última atualização:** Quarta-feira, 02/12/2026, 08:03 WET
+- **Última atualização:** Sexta-feira, 04/12/2026
 - **Prazo final:** Sexta-feira, 04/12/2026, 19:00 WET (Lisboa / UTC+0)
-- **Branch de trabalho:** `run/2026-12-01` — **HEAD atual:** `fabeb6df` (45 commits à frente de `origin/main` `37c0fd8d`)
+- **Branch de trabalho:** `run/2026-12-01` — **HEAD base:** `44640dad` (+ atualizações de interface em `04/12/2026`)
+- **Relatório consolidado para vídeo:** [relatorio-geral-atualizacao.md](relatorio-geral-atualizacao.md)
 - **Linha de base publicada:** `v0.2-beta` (`4fef8fde`, `versionCode=4`), salva em `APK/baseline/Fractal-v0.2-beta-4fef8fde.apk`
 - **Cemu oficial de referência:** clonado em `/home/dfdx047/AndroidStudioProjects/Fractal-trabalho/referencia/cemu-upstream`
 
@@ -56,6 +57,7 @@
 ---
 
 ## Índice de Relatórios
+- **[relatorio-geral-atualizacao.md](relatorio-geral-atualizacao.md)** *(lista geral consolidada para o vídeo)*
 - [decisoes.md](decisoes.md)
 - [assassins-creed-3.md](assassins-creed-3.md) · [assassins-creed-black-flag.md](assassins-creed-black-flag.md) · [watch-dogs.md](watch-dogs.md)
 - [launcher-vertical.md](launcher-vertical.md)

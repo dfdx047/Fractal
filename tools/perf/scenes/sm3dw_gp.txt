@@ -1,0 +1,32 @@
+# title: SUPER MARIO 3D WORLD
+# title_id: 0005000010145c00
+# duration: 240
+# window: 165 230
+# scene: boot -> File 1 -> skip intro cutscene with PLUS -> enter World 1-1 -> control Mario (walk right, jump, walk left)
+35 A
+42 A
+49 A
+56 A
+63 A
+72 PLUS
+78 PLUS
+85 PLUS
+92 A
+100 A
+110 A
+120 A
+130 A
+140 A
+150 A
+160 A
+170 LRIGHT 2500
+175 B 400
+178 LRIGHT 2500
+182 A 400
+186 LUP 1800
+192 LRIGHT 2500
+198 B 400
+202 LLEFT 1500
+208 LRIGHT 2500
+215 B 400
+220 LRIGHT 2500

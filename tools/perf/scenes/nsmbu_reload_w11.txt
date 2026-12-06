@@ -1,0 +1,33 @@
+# title: New SUPER MARIO BROS. U
+# title_id: 0005000010101d00
+# duration: 180
+# window: 110 175
+# scene: reload existing save -> File 1 -> World 1 map -> RIGHT + A into 1-1 -> walk right & jump
+25 A
+32 A
+40 A
+48 A
+56 A
+64 A
+72 A
+80 A
+88 A
+94 RIGHT 400
+98 A
+104 A
+112 RIGHT 3000
+115 B 300
+118 RIGHT 3000
+122 B 300
+126 RIGHT 3000
+130 B 300
+134 RIGHT 3000
+138 B 300
+142 RIGHT 3000
+146 B 300
+150 RIGHT 3000
+154 B 300
+158 RIGHT 3000
+162 B 300
+166 RIGHT 3000
+170 B 300

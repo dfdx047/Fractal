@@ -1,0 +1,28 @@
+# title: FAST Racing NEO
+# title_id: 000500001012f000
+# duration: 220
+# window: 120 210
+# scene: press A through title/cup/ship select -> race with ZR/A accelerate & steer
+25 A
+32 A
+40 A
+48 A
+56 A
+64 A
+72 A
+80 A
+88 A
+96 A
+104 A
+112 A
+120 A 8000
+129 A 8000
+138 A 8000
+147 A 8000
+156 A 8000
+165 A 8000
+174 A 8000
+183 A 8000
+192 A 8000
+201 A 8000
+210 A 6000

@@ -1,0 +1,35 @@
+# title: Shovel Knight: Treasure Trove
+# title_id: 000500001016e100
+# duration: 220
+# window: 130 210
+# scene: Shovel Knight real gameplay: B confirms screen scale + Start Game + Profile 1 + Shovel of Hope, PLUS skips intro, then walk/jump/attack in Plains
+35 B
+42 B
+50 B
+58 PLUS
+65 B
+72 B
+78 B
+85 B
+92 B
+98 PLUS
+105 B
+112 PLUS
+120 B
+135 LRIGHT 3500
+138 B 200
+140 Y 200
+144 LRIGHT 3500
+148 B 200
+150 Y 200
+155 LLEFT 2000
+160 LRIGHT 4000
+164 B 200
+166 Y 200
+172 LRIGHT 4000
+176 B 200
+178 Y 200
+184 LRIGHT 4000
+190 B 200
+195 LRIGHT 4000
+200 Y 200

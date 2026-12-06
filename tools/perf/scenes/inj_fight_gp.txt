@@ -1,0 +1,50 @@
+# title: Injustice: Gods Among Us
+# title_id: 0005000010111700
+# duration: 210
+# window: 150 205
+# scene: Single Player, NO to tutorial, Single Fight, A through char/arena select into fight, then real fight inputs (move right/left, jump, punch/kick/heavy)
+40 A
+46 A
+54 B
+60 RIGHT
+62 RIGHT
+64 RIGHT
+67 A
+73 A
+78 A
+83 A
+88 A
+93 A
+98 A
+103 A
+108 A
+113 A
+118 A
+123 A
+128 A
+133 A
+138 A
+154 RIGHT 1500
+156 Y 200
+157 X 200
+158 A 200
+160 RIGHT 1500
+162 Y 200
+163 X 200
+165 UP 300
+166 A 200
+169 LEFT 1500
+172 RIGHT 1500
+174 Y 200
+175 X 200
+177 A 200
+180 RIGHT 1500
+182 Y 200
+183 X 200
+185 B 200
+188 LEFT 1200
+191 RIGHT 1500
+193 Y 200
+195 A 200
+198 RIGHT 1500
+200 X 200

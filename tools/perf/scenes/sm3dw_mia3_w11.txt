@@ -1,0 +1,33 @@
+# title: SUPER MARIO 3D WORLD
+# title_id: 0005000010145c00
+# duration: 480
+# window: 390 470
+# scene: boot -> File 1 -> full intro cutscene (~365s on Mi A3) -> World 1 map -> enter World 1-1 -> control Mario (walk right/up, jump)
+35 A
+42 A
+49 A
+56 A
+63 A
+70 A
+350 A
+360 A
+368 A
+375 LRIGHT 1500
+378 A
+384 A
+392 LRIGHT 3000
+396 B 350
+398 LRIGHT 3000
+403 A 350
+406 LUP 2000
+410 LRIGHT 3500
+415 B 350
+420 LLEFT 1800
+425 LRIGHT 3500
+430 B 350
+436 LRIGHT 3500
+442 B 350
+448 LUP 2000
+454 LRIGHT 3500
+460 B 350
+465 LRIGHT 3500

@@ -1,0 +1,26 @@
+# title: The Legend of Zelda Breath of the Wild
+# title_id: 00050000101c9400
+# duration: 210
+# window: 110 200
+# scene: reload user BotW save (Continue -> slot 0) -> walk Link forward, run, pan camera
+35 A
+42 A
+50 A
+58 A
+66 A
+75 A
+85 A
+105 LUP 4000
+112 RRIGHT 1500
+118 LUP 4000
+125 LLEFT 3000
+132 RLEFT 1500
+138 LUP 4000
+145 LRIGHT 3000
+152 RRIGHT 2000
+160 LUP 4000
+168 LLEFT 3000
+175 RLEFT 2000
+182 LUP 4000
+190 RRIGHT 1500
+196 LUP 4000

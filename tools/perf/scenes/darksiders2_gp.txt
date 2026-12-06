@@ -1,0 +1,51 @@
+# title: Darksiders II
+# title_id: 000500001010ad00
+# duration: 360
+# window: 285 355
+# scene: boot through intro ride into real 3D gameplay (minimap HUD ~275s), then walk, rotate camera, jump (B), attack (Y)
+40 A
+46 A
+52 A
+58 A
+64 A
+70 A
+75 PLUS
+76 A
+82 A
+88 A
+94 A
+100 A
+106 A
+112 A
+115 PLUS
+118 A
+124 A
+130 A
+136 A
+142 A
+148 A
+154 A
+155 PLUS
+160 A
+166 A
+172 A
+178 A
+184 A
+190 A
+195 PLUS
+196 A
+290 LUP 4000
+295 Y 250
+296 Y 250
+298 RRIGHT 1500
+302 LUP 4000
+307 B 250
+310 LRIGHT 3500
+315 RLEFT 1500
+320 LUP 4000
+325 Y 250
+327 B 250
+332 LLEFT 3500
+337 RRIGHT 1500
+342 LUP 4000
+348 Y 250

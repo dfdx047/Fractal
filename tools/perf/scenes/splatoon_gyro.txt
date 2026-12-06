@@ -1,0 +1,26 @@
+# title: Splatoon
+# title_id: 0005000010176900
+# duration: 280
+# window: 200 260
+# scene: gyro aim test (not a benchmark): new save, intro up to the first tutorial step, then the player stands still
+30 LLEFT 300
+32 A
+36 A
+40 A
+44 LRIGHT 300
+46 A
+52 A
+57 A
+62 A
+67 A
+72 A
+77 A
+82 A
+87 A
+92 A
+97 A
+102 A
+107 A
+112 A
+117 A
+122 A

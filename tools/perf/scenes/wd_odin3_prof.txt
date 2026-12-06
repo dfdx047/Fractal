@@ -1,0 +1,33 @@
+# title: WATCH_DOGS
+# title_id: 0005000010142000
+# duration: 280
+# window: 165 270
+# scene: reload savegame.dat -> activate Profiler (Y) -> walk & climb (A) & hack (X) through stadium corridor
+50 A
+60 A
+70 A
+80 X
+90 X
+100 A
+110 A
+120 A
+130 A
+145 A
+160 Y 250
+168 LUP 4000
+174 RRIGHT 1200
+178 LUP 5000
+184 A 250
+188 LUP 5000
+195 X 250
+198 LUP 5000
+205 RLEFT 1200
+209 LUP 5000
+216 A 250
+220 LUP 5000
+228 RRIGHT 1500
+232 LUP 6000
+240 X 250
+245 LUP 6000
+254 RLEFT 1500
+260 LUP 6000

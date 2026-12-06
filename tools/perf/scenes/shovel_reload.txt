@@ -1,0 +1,31 @@
+# title: Shovel Knight: Treasure Trove
+# title_id: 000500001016e100
+# duration: 150
+# window: 90 145
+# scene: reload saveData.bin -> Profile 1 -> PLUS skips intro -> Plains Stage 1 real gameplay
+25 B 180
+31 B 180
+37 PLUS 180
+43 B 180
+49 B 180
+55 B 180
+61 B 180
+68 B 180
+74 PLUS 200
+78 PLUS 200
+82 PLUS 200
+92 RIGHT 3000
+95 B 200
+97 Y 200
+100 RIGHT 3000
+103 B 200
+105 Y 200
+110 RIGHT 3000
+113 B 200
+115 Y 200
+120 RIGHT 3000
+123 B 200
+125 Y 200
+130 RIGHT 3000
+135 B 200
+138 RIGHT 3000
