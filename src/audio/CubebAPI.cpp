@@ -33,28 +33,68 @@ static std::atomic<uint32> s_droppedBlocks{0};
 long CubebAPI::data_cb(cubeb_stream* stream, void* user, const void* inputbuffer, void* outputbuffer, long nframes)
 {
 	auto* thisptr = (CubebAPI*)user;
-	//const auto size = (size_t)thisptr->m_bytesPerBlock; // (size_t)nframes* thisptr->m_channels;
+	const size_t bytesPerFrame = (size_t)thisptr->m_channels * (thisptr->m_bitsPerSample / 8);
+	const size_t size = (size_t)nframes * bytesPerFrame;
 
-	// m_bytesPerBlock = samples_per_block * channels * (bits_per_sample / 8);
-	const auto size = (size_t)nframes * thisptr->m_channels * (thisptr->m_bitsPerSample/8);
-
-	std::unique_lock lock(thisptr->m_mutex);
-	if (thisptr->m_buffer.empty())
+	size_t copied = 0;
+	bool recoverFadeIn = false;
 	{
-		// we got no data, just write silence
+		std::unique_lock lock(thisptr->m_mutex);
+		const size_t cap = thisptr->m_buffer.size();
+		if (thisptr->m_bufferedBytes > 0 && cap > 0)
+		{
+			copied = std::min(thisptr->m_bufferedBytes, size);
+			const size_t firstPart = std::min(copied, cap - thisptr->m_readPos);
+			memcpy(outputbuffer, thisptr->m_buffer.data() + thisptr->m_readPos, firstPart);
+			if (copied > firstPart)
+				memcpy((uint8*)outputbuffer + firstPart, thisptr->m_buffer.data(), copied - firstPart);
+			thisptr->m_readPos = (thisptr->m_readPos + copied) % cap;
+			thisptr->m_bufferedBytes -= copied;
+			recoverFadeIn = thisptr->m_wasUnderrun;
+			thisptr->m_wasUnderrun = (copied < size);
+		}
+		else
+		{
+			thisptr->m_wasUnderrun = true;
+		}
+	}
+
+	if (copied == 0)
+	{
 		memset(outputbuffer, 0x00, size);
 		s_underrunCallbacks.fetch_add(1, std::memory_order_relaxed);
 		s_underrunBytes.fetch_add(size, std::memory_order_relaxed);
 	}
 	else
 	{
-		const auto copied = std::min(thisptr->m_buffer.size(), size);
-		memcpy(outputbuffer, thisptr->m_buffer.data(), copied);
-		thisptr->m_buffer.erase(thisptr->m_buffer.begin(), std::next(thisptr->m_buffer.begin(), copied));
-		lock.unlock();
-		// fill rest with silence
-		if (copied != size)
+		// Smooth 32-frame anti-click ramp on underrun recovery and underrun tail (fixes #38 8-fighter Smash crackle)
+		if (recoverFadeIn && thisptr->m_bitsPerSample == 16)
 		{
+			auto* samples = static_cast<sint16*>(outputbuffer);
+			const size_t copiedFrames = copied / bytesPerFrame;
+			const size_t rampFrames = std::min<size_t>(copiedFrames, 32);
+			for (size_t f = 0; f < rampFrames; ++f)
+			{
+				const float gain = (float)f / (float)rampFrames;
+				for (uint32 ch = 0; ch < thisptr->m_channels; ++ch)
+					samples[f * thisptr->m_channels + ch] = static_cast<sint16>(samples[f * thisptr->m_channels + ch] * gain);
+			}
+		}
+		if (copied < size)
+		{
+			if (thisptr->m_bitsPerSample == 16)
+			{
+				auto* samples = static_cast<sint16*>(outputbuffer);
+				const size_t copiedFrames = copied / bytesPerFrame;
+				const size_t rampFrames = std::min<size_t>(copiedFrames, 32);
+				const size_t startFrame = copiedFrames - rampFrames;
+				for (size_t f = 0; f < rampFrames; ++f)
+				{
+					const float gain = 1.0f - (float)(f + 1) / (float)rampFrames;
+					for (uint32 ch = 0; ch < thisptr->m_channels; ++ch)
+						samples[(startFrame + f) * thisptr->m_channels + ch] = static_cast<sint16>(samples[(startFrame + f) * thisptr->m_channels + ch] * gain);
+				}
+			}
 			memset((uint8*)outputbuffer + copied, 0x00, size - copied);
 			s_underrunCallbacks.fetch_add(1, std::memory_order_relaxed);
 			s_underrunBytes.fetch_add(size - copied, std::memory_order_relaxed);
@@ -96,8 +136,18 @@ CubebAPI::CubebAPI(cubeb_devid devid, uint32 samplerate, uint32 channels, uint32
 
 	uint32 latency = 1;
 	cubeb_get_min_latency(s_context, &output_params, &latency);
+#if BOOST_OS_ANDROID
+	// Provide >= 32 ms jitter headroom on Android so heavy multi-character CPU bursts (e.g. 8-player Smash Bros #38)
+	// don't starve Cubeb's real-time audio callback
+	latency = std::max<uint32>(latency, samplerate / 30);
+#endif
 
-	m_buffer.reserve((size_t)m_bytesPerBlock * kBlockCount);
+	// Allocate fixed O(1) circular ring buffer (2x headroom so brief CPU catch-up bursts never drop blocks)
+	m_buffer.resize((size_t)m_bytesPerBlock * kBlockCount * 2);
+	m_readPos = 0;
+	m_writePos = 0;
+	m_bufferedBytes = 0;
+	m_wasUnderrun = false;
 
 	if (cubeb_stream_init(s_context, &m_stream, "Cemu Cubeb output",
 	                      nullptr, nullptr,
@@ -120,7 +170,7 @@ CubebAPI::~CubebAPI()
 bool CubebAPI::NeedAdditionalBlocks() const
 {
 	std::shared_lock lock(m_mutex);
-	return m_buffer.size() < GetAudioDelay() * m_bytesPerBlock;
+	return m_bufferedBytes < GetAudioDelay() * m_bytesPerBlock;
 }
 
 bool CubebAPI::FeedBlock(sint16* data)
@@ -145,14 +195,21 @@ bool CubebAPI::FeedBlock(sint16* data)
 		}
 	}
 	std::unique_lock lock(m_mutex);
-	if (m_buffer.capacity() <= m_buffer.size() + m_bytesPerBlock)
+	const size_t cap = m_buffer.size();
+	if (cap < m_bufferedBytes + m_bytesPerBlock)
 	{
 		cemuLog_logDebug(LogType::Force, "dropped direct sound block since too many buffers are queued");
 		s_droppedBlocks.fetch_add(1, std::memory_order_relaxed);
 		return false;
 	}
 
-	m_buffer.insert(m_buffer.end(), (uint8*)data, (uint8*)data + m_bytesPerBlock);
+	const uint8* src = reinterpret_cast<const uint8*>(data);
+	const size_t firstPart = std::min<size_t>(m_bytesPerBlock, cap - m_writePos);
+	memcpy(m_buffer.data() + m_writePos, src, firstPart);
+	if (m_bytesPerBlock > firstPart)
+		memcpy(m_buffer.data(), src + firstPart, m_bytesPerBlock - firstPart);
+	m_writePos = (m_writePos + m_bytesPerBlock) % cap;
+	m_bufferedBytes += m_bytesPerBlock;
 	return true;
 }
 
@@ -187,7 +244,10 @@ bool CubebAPI::Stop()
 void CubebAPI::Flush()
 {
 	std::unique_lock lock(m_mutex);
-	m_buffer.clear();
+	m_readPos = 0;
+	m_writePos = 0;
+	m_bufferedBytes = 0;
+	m_wasUnderrun = false;
 }
 
 void CubebAPI::SetVolume(sint32 volume)

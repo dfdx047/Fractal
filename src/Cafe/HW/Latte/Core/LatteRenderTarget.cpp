@@ -508,6 +508,11 @@ bool LatteMRT::UpdateCurrentFBO()
 			continue;
 		}
 		LatteTextureView* colorAttachmentView = GetColorAttachmentTexture(i, true, true);
+		if (!colorAttachmentView || !colorAttachmentView->baseTexture)
+		{
+			SetColorAttachment(i, nullptr);
+			continue;
+		}
 		SetColorAttachment(i, colorAttachmentView);
 		// after the drawcall mark the texture as updated
 		sLatteRenderTargetState.rtUpdateList[sLatteRenderTargetState.rtUpdateListCount] = colorAttachmentView;
@@ -613,6 +618,12 @@ bool LatteMRT::UpdateCurrentFBO()
 					// check for texture changes
 					LatteTexture_UpdateDataToLatest(depthBufferView->baseTexture);
 				}
+				if (!depthBufferView || !depthBufferView->baseTexture)
+				{
+					SetDepthAndStencilAttachment(nullptr, false);
+				}
+				else
+				{
 				// set effective size
 				sint32 effectiveWidth, effectiveHeight;
 				depthBufferView->baseTexture->GetEffectiveSize(effectiveWidth, effectiveHeight, depthBufferView->firstMip);
@@ -634,6 +645,7 @@ bool LatteMRT::UpdateCurrentFBO()
 				sLatteRenderTargetState.rtUpdateList[sLatteRenderTargetState.rtUpdateListCount] = depthBufferView;
 				sLatteRenderTargetState.rtUpdateListCount++;
 				SetDepthAndStencilAttachment(depthBufferView, depthBufferView->baseTexture->hasStencil);
+				}
 			}
 		}
 		else

@@ -851,13 +851,19 @@ void outputShader();
 void main()
 {
 	outputShader(); // sets colorOut0
+	colorOut0.rgb = max(colorOut0.rgb, vec3(0.0f));
 	if(applySRGBEncoding)
 		colorOut0 = vec4(sRGBEncode(colorOut0.rgb), 1.0f);
 
 	if (displayGamma > 0.0f)
-		colorOut0 = pow(colorOut0, vec4(targetGamma / displayGamma) );
+	{
+		float gammaExp = targetGamma / displayGamma;
+		if (abs(gammaExp - 1.0f) > 0.0001f)
+			colorOut0.rgb = pow(max(colorOut0.rgb, vec3(0.0f)), vec3(gammaExp));
+		colorOut0.a = 1.0f;
+	}
 	else
-		colorOut0 = vec4( sRGBEncode( pow(colorOut0.rgb, vec3(targetGamma)) ), 1.0f);
+		colorOut0 = vec4( sRGBEncode( pow(max(colorOut0.rgb, vec3(0.0f)), vec3(targetGamma)) ), 1.0f);
 
 }
 

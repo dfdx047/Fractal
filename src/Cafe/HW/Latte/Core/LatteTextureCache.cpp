@@ -376,13 +376,23 @@ static int LatteTC_GetMemoryPressureLevel()
 	static uint32 s_lastCheckFrame = 0;
 	static int s_pressureLevel = 0;
 	static uint64 s_lastAvailMb = 4096;
-	if (LatteGPUState.frameCounter - s_lastCheckFrame >= 60u)
+	static const uint64 s_totalRamMb = []() -> uint64 {
+		const long pages = sysconf(_SC_PHYS_PAGES);
+		const long pageSize = sysconf(_SC_PAGE_SIZE);
+		if (pages > 0 && pageSize > 0)
+			return (static_cast<uint64>(pages) * static_cast<uint64>(pageSize)) / (1024ull * 1024ull);
+		return 4096ull;
+	}();
+	// Check every 30 frames so 6-8 GB Mali devices (e.g. BotW #44) react before kswapd/lmkd thrashes zram
+	if (LatteGPUState.frameCounter - s_lastCheckFrame >= 30u)
 	{
 		s_lastCheckFrame = LatteGPUState.frameCounter;
 		s_lastAvailMb = LatteTC_ReadMemAvailableMB();
-		const int newLevel = (s_lastAvailMb < 900) ? 2 : (s_lastAvailMb < 1536 ? 1 : 0);
+		const uint64 lvl1Mb = (s_totalRamMb >= 5800ull) ? 2048ull : 1536ull;
+		const uint64 lvl2Mb = (s_totalRamMb >= 5800ull) ? 1200ull : 900ull;
+		const int newLevel = (s_lastAvailMb < lvl2Mb) ? 2 : (s_lastAvailMb < lvl1Mb ? 1 : 0);
 		if (newLevel != s_pressureLevel && newLevel > 0)
-			cemuLog_log(LogType::Force, "LatteTC: RAM pressure level {} ({} MB available) - accelerating LRU texture eviction", newLevel, s_lastAvailMb);
+			cemuLog_log(LogType::Force, "LatteTC: RAM pressure level {} ({} MB available / {} MB total) - accelerating LRU texture eviction", newLevel, s_lastAvailMb, s_totalRamMb);
 		s_pressureLevel = newLevel;
 	}
 	return s_pressureLevel;
@@ -402,8 +412,8 @@ bool LatteTC_CleanupCheckTexture(LatteTexture* texture, uint32 currentTick, int 
 	uint32 currentFrameCount = LatteGPUState.frameCounter;
 	uint32 ticksSinceLastAccess = currentTick - texture->lastAccessTick;
 	uint32 framesSinceLastAccess = currentFrameCount - texture->lastAccessFrameCount;
-	const uint32 ramEvictMs = (pressureLevel >= 2) ? (8u * 1000u) : (pressureLevel == 1 ? (30u * 1000u) : (120u * 1000u));
-	const uint32 ramEvictFrames = (pressureLevel >= 2) ? 180u : (pressureLevel == 1 ? 600u : 2000u);
+	const uint32 ramEvictMs = (pressureLevel >= 2) ? (4u * 1000u) : (pressureLevel == 1 ? (20u * 1000u) : (120u * 1000u));
+	const uint32 ramEvictFrames = (pressureLevel >= 2) ? 90u : (pressureLevel == 1 ? 420u : 2000u);
 	if( !texture->isUpdatedOnGPU )
 	{
 		// RAM-only textures are safe to be deleted since we can always restore them from RAM
@@ -449,8 +459,8 @@ void LatteTC_CleanupUnusedTextures()
 	static size_t currentScanIndex = 0;
 	uint32 currentTick = LatteGPU_GetTick();
 	const int pressureLevel = LatteTC_GetMemoryPressureLevel();
-	sint32 maxDelete = (pressureLevel >= 2) ? 50 : (pressureLevel == 1 ? 25 : 10);
-	const sint32 maxScan = (pressureLevel >= 2) ? 200 : (pressureLevel == 1 ? 80 : 25);
+	sint32 maxDelete = (pressureLevel >= 2) ? 80 : (pressureLevel == 1 ? 35 : 10);
+	const sint32 maxScan = (pressureLevel >= 2) ? 320 : (pressureLevel == 1 ? 120 : 25);
 	std::vector<LatteTexture*>& allTextures = LatteTexture::GetAllTextures();
 	if (!allTextures.empty())
 	{

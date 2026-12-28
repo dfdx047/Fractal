@@ -833,6 +833,16 @@ bool PPCRecompilerImlGen_FRSQRTE(ppcImlGenContext_t* ppcImlGenContext, uint32 op
 	return true;
 }
 
+bool PPCRecompilerImlGen_FCTIW(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
+{
+	sint32 frD, frA, frB;
+	PPC_OPC_TEMPL_X(opcode, frD, frA, frB);
+	DefinePS0(fprB, frB);
+	DefinePS0(fprD, frD);
+	ppcImlGenContext->emitInst().make_fpr_r_r(IMLOperation::OP_FPR_FCTIW, fprD, fprB);
+	return true;
+}
+
 bool PPCRecompilerImlGen_FCTIWZ(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	sint32 frD, frA, frB;

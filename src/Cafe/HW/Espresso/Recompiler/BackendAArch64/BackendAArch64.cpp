@@ -1901,6 +1901,10 @@ void AArch64GenContext_t::fpr_r_r(IMLInstruction* imlInstruction)
 	{
 		fsub(regR, regR, regA);
 	}
+	else if (imlInstruction->operation == IMLOperation::OP_FPR_FCTIW)
+	{
+		fcvtns(regR, regA);
+	}
 	else if (imlInstruction->operation == IMLOperation::OP_FPR_FCTIWZ)
 	{
 		fcvtzs(regR, regA);

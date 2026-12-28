@@ -49,5 +49,9 @@ private:
 
 	mutable std::shared_mutex m_mutex;
 	std::vector<uint8> m_buffer;
+	size_t m_readPos = 0;
+	size_t m_writePos = 0;
+	size_t m_bufferedBytes = 0;
+	bool m_wasUnderrun = false;
 	static long data_cb(cubeb_stream* stream, void* user, const void* inputbuffer, void* outputbuffer, long nframes);
 };

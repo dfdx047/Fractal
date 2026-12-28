@@ -264,6 +264,7 @@ void IMLInstruction::CheckRegisterUsage(IMLUsedRegisters* registersUsed) const
 		if (
 			operation == IMLOperation::OP_FPR_ASSIGN ||
 			operation == IMLOperation::OP_FPR_EXPAND_F32_TO_F64 ||
+			operation == IMLOperation::OP_FPR_FCTIW ||
 			operation == IMLOperation::OP_FPR_FCTIWZ ||
 			operation == IMLOperation::OP_FPR_RECIP ||
 			operation == IMLOperation::OP_FPR_RSQRT ||

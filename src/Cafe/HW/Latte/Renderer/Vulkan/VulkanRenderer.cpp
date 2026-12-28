@@ -4465,7 +4465,7 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 	if (clearBackground)
 	{
 		VkClearAttachment clearAttachment{};
-		clearAttachment.clearValue = {0,0,0,0};
+		clearAttachment.clearValue = {0.0f, 0.0f, 0.0f, 1.0f};
 		clearAttachment.colorAttachment = 0;
 		clearAttachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		VkClearRect clearExtent = {{{0,0},chainInfo.m_actualExtent}, 0, 1};
