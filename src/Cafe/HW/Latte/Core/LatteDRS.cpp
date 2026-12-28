@@ -316,20 +316,26 @@ bool EndOfFrameUpdate(uint32_t guestSwapInterval, bool smartPacer30Locked)
 
 	const float sampleMs = static_cast<float>(sampleNs) / 1.0e6f;
 	float smoothed = s_smoothedGpuMs.load(std::memory_order_relaxed);
-	smoothed = (smoothed <= 0.01f) ? sampleMs : (smoothed * 0.85f + sampleMs * 0.15f);
+	// Asymmetric EWMA: react rapidly to upward GPU load spikes, smooth conservatively on cooldown
+	if (smoothed <= 0.01f)
+		smoothed = sampleMs;
+	else if (sampleMs > smoothed)
+		smoothed = smoothed * 0.70f + sampleMs * 0.30f;
+	else
+		smoothed = smoothed * 0.88f + sampleMs * 0.12f;
 	s_smoothedGpuMs.store(smoothed, std::memory_order_relaxed);
 
-	// Target GPU budget: 30 FPS game (swapInterval >= 2) or Smart30 lock -> 27.5ms high / 20.5ms low;
-	// 60 FPS game -> 14.2ms high / 10.2ms low. Allows tuning override drs_target_fps=30|60.
+	// Target GPU budget with wide hysteresis band (fast drop before <28/<56 FPS, zero resolution breathing):
+	// 30 FPS target -> 26.0ms high / 19.5ms low; 60 FPS target -> 13.8ms high / 9.8ms low.
 	static const sint64 s_targetOverride = PerfLog::Tunable("drs_target_fps", 0);
 	const bool is30FpsTarget = (s_targetOverride == 30) ||
 		(s_targetOverride == 0 && (guestSwapInterval >= 2 || smartPacer30Locked));
-	const float highWaterMs = is30FpsTarget ? 27.5f : 14.2f;
-	const float lowWaterMs  = is30FpsTarget ? 20.5f : 10.2f;
+	const float highWaterMs = is30FpsTarget ? 26.0f : 13.8f;
+	const float lowWaterMs  = is30FpsTarget ? 19.5f : 9.8f;
 
 	if (smoothed > highWaterMs)
 	{
-		++s_overBudgetStreak;
+		s_overBudgetStreak += (smoothed > highWaterMs * 1.25f) ? 2u : 1u;
 		s_underBudgetStreak = 0;
 	}
 	else if (smoothed < lowWaterMs)
@@ -348,8 +354,8 @@ bool EndOfFrameUpdate(uint32_t guestSwapInterval, bool smartPacer30Locked)
 		? std::chrono::seconds(10)
 		: std::chrono::duration_cast<std::chrono::milliseconds>(now - s_lastTransition);
 
-	// Drop fast under GPU overload (12 frames > highWater, >= 1000 ms cooldown)
-	if (s_overBudgetStreak >= 12 && currentTier < maxTier && sinceLast >= std::chrono::milliseconds(1000))
+	// Drop fast under GPU overload (8 weighted frames > highWater, >= 750 ms cooldown)
+	if (s_overBudgetStreak >= 8 && currentTier < maxTier && sinceLast >= std::chrono::milliseconds(750))
 	{
 		const uint32_t nextTier = currentTier + 1;
 		const uint32_t nextPct = ScaleFor(mode, nextTier);
@@ -362,8 +368,8 @@ bool EndOfFrameUpdate(uint32_t guestSwapInterval, bool smartPacer30Locked)
 		return true;
 	}
 
-	// Climb slowly when sustained headroom returns (90 frames < lowWater, >= 2500 ms cooldown)
-	if (s_underBudgetStreak >= 90 && currentTier > 0 && sinceLast >= std::chrono::milliseconds(2500))
+	// Climb conservatively when sustained headroom returns (105 frames < lowWater, >= 3000 ms cooldown)
+	if (s_underBudgetStreak >= 105 && currentTier > 0 && sinceLast >= std::chrono::milliseconds(3000))
 	{
 		const uint32_t nextTier = currentTier - 1;
 		const uint32_t nextPct = ScaleFor(mode, nextTier);

@@ -14,6 +14,8 @@
 #include "HW/Latte/Renderer/RendererCore.h"
 #include <sys/resource.h>
 #include <unistd.h>
+#include <deque>
+#include <condition_variable>
 
 RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader, const LatteContextRegister& latteRegister)
 {
@@ -1252,7 +1254,9 @@ bool PipelineCompiler::CalcRobustBufferAccessRequirement(LatteDecompilerShader* 
 
 static std::vector<std::thread> s_compileThreads;
 static std::atomic_bool s_compileThreadsShutdownSignal{};
-static ConcurrentQueue<PipelineCompiler*> s_pipelineCompileRequests;
+static std::mutex s_pipelineCompileMutex;
+static std::condition_variable s_pipelineCompileCv;
+static std::deque<PipelineCompiler*> s_pipelineCompileQueue;
 
 static void compilePipeline_thread(sint32 threadIndex)
 {
@@ -1260,9 +1264,33 @@ static void compilePipeline_thread(sint32 threadIndex)
 	// Run background shader/pipeline compilation at lower scheduling priority (nice +10) so LatteThread
 	// and PPC cores keep priority during gameplay, cutting compile stutter without slowing warm-up when idle.
 	setpriority(PRIO_PROCESS, 0, 10);
-	while (!s_compileThreadsShutdownSignal)
+	while (true)
 	{
-		PipelineCompiler* request = s_pipelineCompileRequests.pop();
+		PipelineCompiler* request = nullptr;
+		{
+			std::unique_lock<std::mutex> lock(s_pipelineCompileMutex);
+			s_pipelineCompileCv.wait(lock, []() {
+				return s_compileThreadsShutdownSignal.load(std::memory_order_relaxed) || !s_pipelineCompileQueue.empty();
+			});
+			if (s_pipelineCompileQueue.empty())
+			{
+				if (s_compileThreadsShutdownSignal.load(std::memory_order_relaxed))
+					break;
+				continue;
+			}
+			// Prioritize newest visible drawcall pipelines (LIFO) during heavy bursts (>6 queued) so on-screen
+			// objects appear faster on mid/low-end GPUs (Adreno 610 / Mali-G57); FIFO when backlog is small.
+			if (s_pipelineCompileQueue.size() > 6)
+			{
+				request = s_pipelineCompileQueue.back();
+				s_pipelineCompileQueue.pop_back();
+			}
+			else
+			{
+				request = s_pipelineCompileQueue.front();
+				s_pipelineCompileQueue.pop_front();
+			}
+		}
 		if (!request)
 			continue;
 		request->Compile(true, false, true);
@@ -1308,25 +1336,29 @@ void PipelineCompiler::CompileThreadPool_Start()
 
 void PipelineCompiler::CompileThreadPool_Stop()
 {
-	s_compileThreadsShutdownSignal = true;
 	{
-		// push one empty workload for each thread
-		// this way we can make sure that each waiting thread is woken up to see the shutdown signal
-		for (auto& thread : s_compileThreads)
-			s_pipelineCompileRequests.push(nullptr);
+		std::lock_guard<std::mutex> lock(s_pipelineCompileMutex);
+		s_compileThreadsShutdownSignal = true;
 	}
+	s_pipelineCompileCv.notify_all();
 	for (auto& thread : s_compileThreads)
 		thread.join();
-	while (!s_pipelineCompileRequests.empty())
 	{
-		PipelineCompiler* pipelineCompiler = s_pipelineCompileRequests.pop();
-		if (pipelineCompiler)
-			delete pipelineCompiler;
+		std::lock_guard<std::mutex> lock(s_pipelineCompileMutex);
+		while (!s_pipelineCompileQueue.empty())
+		{
+			delete s_pipelineCompileQueue.front();
+			s_pipelineCompileQueue.pop_front();
+		}
 	}
 	s_compileThreads.clear();
 }
 
 void PipelineCompiler::CompileThreadPool_QueueCompilation(PipelineCompiler* v)
 {
-	s_pipelineCompileRequests.push(v);
+	{
+		std::lock_guard<std::mutex> lock(s_pipelineCompileMutex);
+		s_pipelineCompileQueue.push_back(v);
+	}
+	s_pipelineCompileCv.notify_one();
 }

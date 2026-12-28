@@ -1781,6 +1781,46 @@ void VulkanRenderer::draw_handleSpecialState5()
 		vpWidth, vpHeight);
 }
 
+extern bool _transformFeedbackIsActive;
+
+static bool SmartPacerSkipCurrentMRT()
+{
+	if (!Latte::SmartFramePacer_ShouldSkipRenderFrame())
+		return false;
+	if (_transformFeedbackIsActive || LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0)
+		return false;
+	if (LatteQuery_HasActiveQuery())
+		return false;
+	if (LatteGPUState.contextNew.GetSpecialStateValues()[8] != 0 ||
+	    LatteGPUState.contextNew.GetSpecialStateValues()[5] != 0)
+		return false;
+	sint32 maxW = 0, maxH = 0;
+	for (uint32 i = 0; i < 8; ++i)
+	{
+		LatteTextureView* view = LatteMRT::GetColorAttachment(i);
+		if (!view || !view->baseTexture)
+			continue;
+		LatteTexture* tex = view->baseTexture;
+		if (tex->enableReadback)
+			return false;
+		if (tex->width == tex->height && tex->width >= 1024)
+			return false;
+		maxW = std::max(maxW, tex->width);
+		maxH = std::max(maxH, tex->height);
+	}
+	if (LatteTextureView* dview = LatteMRT::GetDepthAttachment(); dview && dview->baseTexture)
+	{
+		LatteTexture* dtex = dview->baseTexture;
+		if (dtex->enableReadback)
+			return false;
+		maxW = std::max(maxW, dtex->width);
+		maxH = std::max(maxH, dtex->height);
+	}
+	if (maxW < 320 || maxH < 240)
+		return false;
+	return true;
+}
+
 void VulkanRenderer::draw_beginSequence()
 {
 	m_state.drawSequenceSkip = false;
@@ -1828,6 +1868,16 @@ void VulkanRenderer::draw_beginSequence()
 			m_state.drawSequenceSkip = true;
 			return; // no render target
 		}
+
+		// SmartFramePacer early CPU/GX2 skip: bail out BEFORE heavy sampler texture cache lookups,
+		// dynamic uploads, FBO apply, viewport/scissor setup, descriptor/pipeline lookup, and render pass begin,
+		// while preserving 100% of Latte regs, streamout, queries, readbacks, and persistent targets.
+		if (SmartPacerSkipCurrentMRT())
+		{
+			m_state.drawSequenceSkip = true;
+			return;
+		}
+
 		LatteTexture_updateTextures();
 		if (!LatteGPUState.repeatTextureInitialization)
 			break;
