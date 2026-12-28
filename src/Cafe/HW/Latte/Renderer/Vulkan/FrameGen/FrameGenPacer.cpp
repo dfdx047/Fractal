@@ -226,11 +226,15 @@ FrameGenPlan FrameGenPacer::Plan(size_t capacity)
 		{
 			const float displayHz = FrameGenSettings::DisplayRefreshRate();
 			const float measuredBase = std::max(10.0f, 1.0f / m_smoothedInterval);
-			// Anchor cap against the guest's true expected render rate (60 Hz for swapInterval=1 without Smart30
-			// render-skip; 30 Hz for native 30 FPS games or Smart30 1:2 render-skip). This breaks the self-reinforcing
-			// FIFO slowdown loop where 2x on a 60 Hz panel forces measuredBase to 30 and looks like a 30 FPS game!
+			// Anchor cap against the guest's true expected render rate:
+			// - On 60 Hz panels, a swapInterval=1 game without Smart30 skip runs at 60 Hz (clamping 2x -> 1x prevents
+			//   the self-reinforcing FIFO stall loop where 60->120 stalls down to 30 and looks like a 30 FPS game).
+			// - On high-refresh panels (>= 90 Hz, e.g. Odin 3 120 Hz), use m_unloadedBaseRate when measured so native
+			//   30 FPS games that still present with swapInterval=1 (like BotW) can reach 3x/4x (90/120 FPS)!
 			const uint32 guestSwap = LatteGPUState.sharedArea ? LatteGPUState.sharedArea->swapInterval : 1u;
-			const float expectedBase = (guestSwap <= 1u && !Latte::SmartFramePacer_IsRenderSkipActive()) ? 60.0f : 30.0f;
+			float expectedBase = (guestSwap <= 1u && !Latte::SmartFramePacer_IsRenderSkipActive()) ? 60.0f : 30.0f;
+			if (displayHz >= 85.0f && m_unloadedBaseRate >= MINIMUM_BASE_RATE && m_unloadedBaseRate <= 42.0f)
+				expectedBase = m_unloadedBaseRate;
 			const float baseRate = std::max(measuredBase, expectedBase);
 			const size_t maxOutputs = std::max<size_t>(1, static_cast<size_t>(std::floor((displayHz + 3.5f) / baseRate)));
 			const size_t maxSafeGen = maxOutputs > 0 ? (maxOutputs - 1) : 0;

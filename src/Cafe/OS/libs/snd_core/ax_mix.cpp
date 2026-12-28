@@ -898,10 +898,16 @@ namespace snd_core
 		// 16 bits: the filter state was garbage at every 3 ms frame
 		float prevSample = AX_FixesEnabled() ? (float)_swapEndianS16((sint16)internalShadowCopy->lpf.yn1) * 256.0f
 			: (float)_swapEndianS16((sint16)internalShadowCopy->lpf.yn1) * 256.0f / 32767.0f;
+		// Wii U AX 1-pole LPF (matches AXComputeLpfCoefs: a0 = 0x7FFF - r, b0 = +r):
+		// y[n] = (a0 * x[n] + b0 * y[n-1]) / 32767. Using '-' instead of '+' turns the LPF into a
+		// Nyquist comb/high-pass that attenuates low/mid frequencies by up to -37 dB (muting explosions/gunshots in CoD BO2 #40).
+		const float fbSign = AX_FixesEnabled() ? 1.0f : -1.0f;
 		for (sint32 i = 0; i < sampleCount; i++)
 		{
-			sampleData[i] = a0 * sampleData[i] - b0 * prevSample;
-			prevSample = sampleData[i];
+			float y = a0 * sampleData[i] + fbSign * b0 * prevSample;
+			y = std::clamp(y, -8388608.0f, 8388352.0f);
+			sampleData[i] = y;
+			prevSample = y;
 		}
 		if (AX_FixesEnabled())
 			internalShadowCopy->lpf.yn1 = (uint16)_swapEndianS16((sint16)std::clamp(prevSample / 256.0f, -32768.0f, 32767.0f));
@@ -1117,8 +1123,15 @@ namespace snd_core
 			AXAuxMix_StoreAuxSamples(tvInput, auxInput, sampleCount * AX_TV_CHANNEL_COUNT);
 		}
 
-		// DRC aux store
-		// todo
+		// DRC0 aux store (fixes #40 CoD: Black Ops II sharing AUX callback across TV & DRC!)
+		for (sint32 auxBus = 0; auxBus < AX_AUX_BUS_COUNT; auxBus++)
+		{
+			sint32be* auxInput = AXAux_GetInputBuffer(AX_DEV_DRC, 0, auxBus);
+			if (auxInput == nullptr)
+				continue;
+			float* drcInput = __AXMixBufferDRC + (1 + auxBus) * (sampleCount * AX_DRC_CHANNEL_COUNT);
+			AXAuxMix_StoreAuxSamples(drcInput, auxInput, sampleCount * AX_DRC_CHANNEL_COUNT);
+		}
 
 		// merge main and aux buses
 		AXMix_mergeTVBuses();

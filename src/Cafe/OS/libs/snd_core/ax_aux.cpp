@@ -252,7 +252,7 @@ namespace snd_core
 				if (auxCBFuncMPTR == MPTR_NULL)
 				{
 					void* auxOutput = __AXAuxDRCBuffer[drcIndex].GetBuffer(auxBusIndex, processedAuxFrameIndex);
-					memset(auxOutput, 0, 96 * 4 * sizeof(sint32));
+					memset(auxOutput, 0, sampleCount * AX_DRC_CHANNEL_COUNT * sizeof(sint32));
 					continue;
 				}
 				if (__AXAuxDRCCallbackFunc[auxBusIndex + drcIndex * 3] != MPTR_NULL)
