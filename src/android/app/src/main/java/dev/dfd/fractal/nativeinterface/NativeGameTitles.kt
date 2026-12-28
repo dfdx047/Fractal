@@ -308,4 +308,12 @@ object NativeGameTitles {
 
     @JvmStatic
     external fun cancelTitleCompression()
+
+    /** Decrypts and installs an encrypted NUS/WUP folder (title.tmd + title.tik + *.app) into mlc01. */
+    @JvmStatic
+    external fun installNusTitleFromFolder(nusDirPath: String, expectedBaseTitleId: Long): String?
+
+    /** Lists embedded title partitions (BASE/UPDATE/DLC) inside a .wua archive. */
+    @JvmStatic
+    external fun inspectWuaPartitions(wuaPath: String): Array<String>
 }

@@ -4016,3 +4016,48 @@ msgstr "720p ahorra GPU manteniendo imagen nítida"
 
 msgid "Native"
 msgstr "Nativa"
+
+msgid "Updates & DLC"
+msgstr "Actualizaciones y DLC"
+
+msgid "Install Update or DLC (.zip)"
+msgstr "Instalar Update o DLC (.zip)"
+
+msgid "Install Update or DLC (folder)"
+msgstr "Instalar Update o DLC (carpeta)"
+
+msgid "Install external Update or DLC packages from a .zip file directly into mlc01"
+msgstr "Instala paquetes externos de Update o DLC desde un .zip directo a mlc01"
+
+msgid "Install from a Loadiine folder (meta/content) or encrypted NUS/WUP folder"
+msgstr "Instala desde una carpeta Loadiine (meta/content) o NUS/WUP encriptada"
+
+msgid "Install (.zip)"
+msgstr "Instalar (.zip)"
+
+msgid "Installing Update / DLC"
+msgstr "Instalando Update / DLC"
+
+msgid "Inspecting archive…"
+msgstr "Analizando archivo…"
+
+msgid "Scanning folder…"
+msgstr "Escaneando carpeta…"
+
+msgid "Installed: {0}"
+msgstr "Instalado: {0}"
+
+msgid "Update / DLC"
+msgstr "Update / DLC"
+
+msgid "This package belongs to another game ({0})"
+msgstr "Este paquete pertenece a otro juego ({0})"
+
+msgid "No valid Update or DLC found in the selected file or folder"
+msgstr "No se encontró un Update o DLC válido en el archivo o carpeta"
+
+msgid "Install failed: {0}"
+msgstr "Error de instalación: {0}"
+
+msgid "Installation canceled"
+msgstr "Instalación cancelada"

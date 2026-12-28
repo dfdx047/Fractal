@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dfd.fractal.R
+import dev.dfd.fractal.common.titles.rememberAddonInstallActions
 import dev.dfd.fractal.common.ui.components.ScreenContentLazy
 import dev.dfd.fractal.common.ui.extensions.formatBytes
 import dev.dfd.fractal.common.ui.localization.regionToString
@@ -85,6 +86,7 @@ fun TitleManagerScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val addonActions = rememberAddonInstallActions(snackbarHostState) { titleListViewModel.refresh() }
     var showFilterSheet by remember { mutableStateOf(false) }
     val titleEntries by titleListViewModel.titleEntries.collectAsState()
     val queuedTitleToInstallError by titleListViewModel.queuedTitleToInstallError.collectAsState()
@@ -153,7 +155,7 @@ fun TitleManagerScreen(
         appBarText = tr("Title manager"),
         navigateBack = navigateBack,
         extraHints = listOf(
-            ButtonHint(PadButton.X, tr("Install")) { installTitleLauncher.launch(null) },
+            ButtonHint(PadButton.X, tr("Install (.zip)")) { addonActions.installZip(null) },
             ButtonHint(PadButton.Y, tr("Filter")) { showFilterSheet = true },
             ButtonHint(PadButton.SELECT, tr("Refresh")) {
                 titleListViewModel.refresh()
@@ -175,6 +177,9 @@ fun TitleManagerScreen(
                     painter = painterResource(R.drawable.ic_filter),
                     contentDescription = tr("Filter")
                 )
+            }
+            TextButton(onClick = { addonActions.installZip(null) }) {
+                Text(tr(".zip"))
             }
             IconButton(onClick = { installTitleLauncher.launch(null) }) {
                 Icon(

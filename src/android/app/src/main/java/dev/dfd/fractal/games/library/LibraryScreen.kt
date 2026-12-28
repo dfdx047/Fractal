@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dfd.fractal.common.settings.AppSettingsStore
+import dev.dfd.fractal.common.titles.rememberAddonInstallActions
 import dev.dfd.fractal.common.settings.CarouselStyle
 import dev.dfd.fractal.common.settings.LibrarySort
 import dev.dfd.fractal.common.settings.LibraryView
@@ -146,6 +147,7 @@ fun LibraryScreen(
     val sort = gui?.librarySort ?: LibrarySort.NAME
     val games = remember(allGames, sort) { sortGames(allGames, sort) }
     val dataActions = rememberGameDataActions(snackbar)
+    val addonActions = rememberAddonInstallActions(snackbar) { viewModel.refreshGames() }
     val tokens = FractalTheme.tokens
     val focusedArt = LocalFocusedGameArt.current
 
@@ -390,6 +392,8 @@ fun LibraryScreen(
                 viewModel.setGameTitleFavorite(game, !game.isFavorite); menuGame = null
             }
             SheetAction(tr("Edit game profile"), FractalIcons.Tune) { menuGame = null; navigation.goToGameEditProfile(game) }
+            SheetAction(tr("Install Update or DLC (.zip)"), GameIcons.Import) { menuGame = null; addonActions.installZip(game.titleId) }
+            SheetAction(tr("Install Update or DLC (folder)"), FractalIcons.FolderAdd) { menuGame = null; addonActions.installFolder(game.titleId) }
             SheetAction(tr("Export save"), GameIcons.Export) { menuGame = null; dataActions.exportSave(game) }
             SheetAction(tr("Import save"), GameIcons.Import) { menuGame = null; dataActions.importSave(game) }
             SheetAction(tr("Export shader cache"), GameIcons.Export) { menuGame = null; dataActions.exportShaderCache(game) }

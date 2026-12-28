@@ -6,6 +6,9 @@
 #include "WuaConverter.h"
 #include "CompressTitleCallbacks.h"
 #include "config/ActiveSettings.h"
+#include "Cafe/Filesystem/fsc.h"
+#include <zarchive/zarchivereader.h>
+#include <fstream>
 
 namespace NativeGameTitles
 {
@@ -678,4 +681,116 @@ Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_cancelTitleCompression([[m
 	if (NativeGameTitles::g_wuaConverter == nullptr)
 		return;
 	NativeGameTitles::g_wuaConverter.reset();
+}
+
+namespace
+{
+	bool CopyFscDirToHost(const std::string& fscPath, const fs::path& hostDir)
+	{
+		std::error_code ec;
+		fs::create_directories(hostDir, ec);
+		sint32 fscStatus = 0;
+		std::unique_ptr<FSCVirtualFile> dir(fsc_openDirIterator(fscPath.c_str(), &fscStatus));
+		if (!dir)
+			return false;
+		FSCDirEntry entry;
+		std::vector<uint8> buf(64 * 1024);
+		while (fsc_nextDir(dir.get(), &entry))
+		{
+			if (entry.isDirectory)
+			{
+				if (!CopyFscDirToHost(fmt::format("{}{}/", fscPath, entry.path), hostDir / entry.path))
+					return false;
+			}
+			else if (entry.isFile)
+			{
+				std::unique_ptr<FSCVirtualFile> vf(fsc_open((fscPath + entry.path).c_str(), FSC_ACCESS_FLAG::OPEN_FILE | FSC_ACCESS_FLAG::READ_PERMISSION, &fscStatus));
+				if (!vf)
+					return false;
+				std::ofstream ofs(hostDir / entry.path, std::ios::binary | std::ios::trunc);
+				if (!ofs)
+					return false;
+				while (true)
+				{
+					uint32 n = vf->fscReadData(buf.data(), (uint32)buf.size());
+					if (n == 0)
+						break;
+					ofs.write(reinterpret_cast<const char*>(buf.data()), n);
+				}
+			}
+		}
+		return true;
+	}
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jstring JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_installNusTitleFromFolder(JNIEnv* env, [[maybe_unused]] jclass clazz, jstring nusDirPath, jlong expectedBaseTitleId)
+{
+	const fs::path nusDir(JNIUtils::FromJString(env, nusDirPath));
+	TitleInfo titleInfo(nusDir / "title.tmd");
+	if (!titleInfo.IsValid())
+		return nullptr;
+
+	const TitleId tid = titleInfo.GetAppTitleId();
+	if (expectedBaseTitleId != 0)
+	{
+		if ((static_cast<uint64>(expectedBaseTitleId) & 0xFFFFFFFFull) != (tid & 0xFFFFFFFFull))
+			return nullptr;
+	}
+
+	const fs::path targetDir = ActiveSettings::GetMlcPath(titleInfo.GetInstallPath());
+	const fs::path stagingDir = targetDir.parent_path() / (targetDir.filename().string() + ".staging");
+	std::error_code ec;
+	fs::remove_all(stagingDir, ec);
+
+	const std::string mountPath = TitleInfo::GetUniqueTempMountingPath();
+	if (!titleInfo.Mount(mountPath, "", FSC_PRIORITY_BASE))
+		return nullptr;
+
+	bool ok = CopyFscDirToHost(mountPath, stagingDir);
+	titleInfo.Unmount(mountPath);
+	if (!ok)
+	{
+		fs::remove_all(stagingDir, ec);
+		return nullptr;
+	}
+
+	const fs::path backupDir = targetDir.parent_path() / (targetDir.filename().string() + ".backup");
+	fs::remove_all(backupDir, ec);
+	if (fs::exists(targetDir, ec))
+		fs::rename(targetDir, backupDir, ec);
+	fs::rename(stagingDir, targetDir, ec);
+	if (ec)
+	{
+		if (fs::exists(backupDir, ec))
+			fs::rename(backupDir, targetDir, ec);
+		fs::remove_all(stagingDir, ec);
+		return nullptr;
+	}
+	fs::remove_all(backupDir, ec);
+	CafeTitleList::AddTitleFromPath(targetDir);
+	return JNIUtils::ToJString(env, targetDir);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jobjectArray JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_inspectWuaPartitions(JNIEnv* env, [[maybe_unused]] jclass clazz, jstring wuaPathStr)
+{
+	std::vector<std::string> parts;
+	const fs::path p(JNIUtils::FromJString(env, wuaPathStr));
+	std::unique_ptr<ZArchiveReader> reader(ZArchiveReader::OpenFromFile(p));
+	if (reader)
+	{
+		ZArchiveNodeHandle root = reader->LookUp("", false, true);
+		if (root != ZARCHIVE_INVALID_NODE)
+		{
+			const uint32 count = reader->GetDirEntryCount(root);
+			for (uint32 i = 0; i < count; ++i)
+			{
+				ZArchiveReader::DirEntry entry{};
+				if (reader->GetDirEntry(root, i, entry) && entry.isDirectory)
+					parts.emplace_back(entry.name);
+			}
+		}
+	}
+	return JNIUtils::CreateStringObjectArray(env, parts);
 }

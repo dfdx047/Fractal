@@ -417,6 +417,8 @@ fun LibraryCarousel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         StatusChip(regionName(game.region), icon = FractalIcons.Globe)
+                        if (game.version > 0) StatusChip("v${game.version}", highlight = true)
+                        if (game.dlc > 0) StatusChip("DLC", highlight = true)
                         if (game.minutesPlayed > 0)
                             StatusChip(tr("{0} played", formatPlaytime(game.minutesPlayed)), icon = GameIcons.Clock)
                         game.lastPlayedDate?.let { StatusChip(tr("Last played: {0}", formatLastPlayed(it))) }
@@ -464,6 +466,8 @@ fun LibraryCarousel(
                         )
                         val metaLine = buildList {
                             add(regionName(game.region))
+                            if (game.version > 0) add("v${game.version}")
+                            if (game.dlc > 0) add("DLC")
                             if (game.minutesPlayed > 0) add(formatPlaytime(game.minutesPlayed, compact = true))
                             game.lastPlayedDate?.let { add(formatLastPlayed(it)) }
                             status?.let { s ->

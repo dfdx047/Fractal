@@ -141,7 +141,9 @@ class InstallTitleUseCase(
         var totalSize = 0L
 
         for (sourceDir in SOURCE_DIRS) {
-            val parentUri = titleDir.findFile(sourceDir)!!.uri
+            // DLC packages (0005000c) legitimately have no code/ directory: do not crash with !!
+            val foundDir = titleDir.findFile(sourceDir) ?: continue
+            val parentUri = foundDir.uri
             val parentUriLength = titleUri.toString().length
             val uriToTargetPath: (Uri) -> Path = {
                 val relativePath = it.toString().substring(parentUriLength).urlDecode()

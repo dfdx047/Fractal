@@ -35,9 +35,13 @@
 
 ## 5. Checklist das Fases
 
-- [x] **Fase 1** — Auditoria de base, guarda anti-regressão, scanner de downloads & saves reais
-- [ ] **Fase 2** — `SmartFramePacer` + `ZeroFG v1.3` + `Resolução Dinâmica (DRS)`
-- [ ] **Fase 3** — Extrator `.wua` + Instalador externo de Updates e DLCs + prova em jogo
+- [x] **Fase 1** — Auditoria de base, guarda anti-regressão, scanner de downloads & saves reais (`22d79f91`)
+- [x] **Fase 2** — `SmartFramePacer` + `ZeroFG v1.3` (Vulkan 1.3 + Lite Vulkan 1.1 graphics fallback) + `Resolução Dinâmica (DRS)` (`75c17108` + `c44f0143`)
+  - **POCO X6 Pro (Mali-G615 MC6):** SM3DW Smart30 + ZeroFG v1.3.0 `compat` (1% low 28.83 FPS, potência 3.4W → 2.8W = -18%, GPU 58% → 46%); DRS 85% ↔ 100% (9 RTs em 7 ms, 60 FPS estáveis).
+  - **Retroid Pocket 5 (SD865 / Adreno 650 Turnip):** SM3DW Smart30 + ZeroFG v1.3.0 `auto` (`subgroup 128`, 55.9 FPS apresentados, CPU 29% → 17%, 44°C → 41°C) + **5/5 ciclos sleep/wake (#35) sem crash**.
+  - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720):** *Darksiders II* com ZeroFG v1.3.0 `compat` (2× frames gerados) + DRS 100% → 50% (9 RTs incluindo G-buffer e blitScaledSlice), cena 3D completa + partículas + HUD 2D intactos.
+  - **Xiaomi Mi A3 (SD665 / Adreno 610, Vulkan 1.1):** SM3DW com **ZeroFG v1.3 Lite (fallback gráfico Vulkan 1.1)** a 1560×720 (44.0 FPS apresentados, `lite true`) + DRS 100% → 50% (17 RTs), cena 3D limpa sem crash.
+- [x] **Fase 3** — Extrator `.wua` (`tools/wua_dlc_tool.cpp` + `tools/extract_wua_dlc_update.py`) + Instalador externo de Updates e DLCs (`ExternalTitleInstaller.kt` + JNI NUS + UI PT-BR/ES + badges Carrossel/Lista) + prova real Antes × Depois em jogo (*NSMBU* `v0` → `v64` + *New Super Luigi U* desbloqueado em tela; *MK8* `v1` → `v64` + DLC `v80` 1.71 GB em 4 s canonicamente em `0005000e`/`0005000c` + guarda de TitleId cruzado comprovada). Ver `reports/DLC_UPDATE_INSTALLER_VALIDATION.md`.
 - [ ] **Fase 4** — Save State estilo PPSSPP (slots visuais + quick save/load + validação)
 - [ ] **Fase 5** — Proteções de controles Wii U, Segunda Tela, PiP, Giroscópio & Áudio do GamePad
 - [ ] **Fase 6** — 20 Issues (`#28`–`#49`), Bateria Ubisoft & Zelda & Pipeline de Shaders

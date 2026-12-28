@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dfd.fractal.common.android.context.internalFolder
+import dev.dfd.fractal.common.titles.AddonInstallActions
+import dev.dfd.fractal.common.titles.rememberAddonInstallActions
 import dev.dfd.fractal.common.ui.fractal.FractalButton
 import dev.dfd.fractal.common.ui.fractal.FractalScreen
 import dev.dfd.fractal.common.ui.fractal.SectionTitle
@@ -87,6 +89,11 @@ fun GameProfileEditScreen(
     val snackbar = remember { SnackbarHostState() }
     val dataViewModel: GameDataViewModel = viewModel()
     val dataActions = rememberGameDataActions(snackbar, dataViewModel)
+    var displayedGame by remember(game) { mutableStateOf(game) }
+    val addonActions = rememberAddonInstallActions(snackbar) {
+        NativeGameTitles.getGame(game.titleId)?.let { displayedGame = it }
+        viewModel.refreshDataInfo()
+    }
 
     val values by viewModel.values.collectAsState()
     val driverSettingChoices by viewModel.driverSettingChoices.collectAsState()
@@ -141,7 +148,7 @@ fun GameProfileEditScreen(
 
     Box(Modifier.fillMaxSize()) {
         FractalScreen(title = if (packsOnly) tr("Graphic packs and cheats") else tr("Game settings"), onBack = navigateBack) {
-            GameHeader(game, onPlay)
+            GameHeader(displayedGame, onPlay)
             if (inGame != null) {
                 SettingPanel {
                     HintText(tr("Changes are saved to this game's profile right away. Graphic packs and cheats apply to the running game when they can; resolution packs and the other settings apply the next time the game starts."))
@@ -261,7 +268,7 @@ fun GameProfileEditScreen(
             GamePacksSection(packs, packsDownloaded, downloading, packActions, startWithAll = packsOnly)
 
             // exporting or replacing a save or the shader cache of the game that is running could lose data
-            if (inGame == null && !packsOnly) SavesAndCacheSection(game, dataInfo, dataActions, context) { confirmRemoveShaders = true }
+            if (inGame == null && !packsOnly) SavesAndCacheSection(displayedGame, dataInfo, dataActions, addonActions, context) { confirmRemoveShaders = true }
             if (inGame == null && !packsOnly) CommunityShadersSection(game, snackbar) { viewModel.refreshDataInfo() }
             Spacer(Modifier.height(24.dp))
         }
@@ -371,9 +378,24 @@ private fun ColumnScope.SavesAndCacheSection(
     game: Game,
     info: GameDataInfo?,
     dataActions: GameDataActions,
+    addonActions: AddonInstallActions,
     context: Context,
     onRemoveShaders: () -> Unit,
 ) {
+    SectionTitle(tr("Updates & DLC"))
+    ActionRow(
+        title = tr("Install Update or DLC (.zip)"),
+        description = tr("Install external Update or DLC packages from a .zip file directly into mlc01"),
+        icon = GameIcons.Import,
+        onClick = { addonActions.installZip(game.titleId) },
+    )
+    ActionRow(
+        title = tr("Install Update or DLC (folder)"),
+        description = tr("Install from a Loadiine folder (meta/content) or encrypted NUS/WUP folder"),
+        icon = FractalIcons.FolderAdd,
+        onClick = { addonActions.installFolder(game.titleId) },
+    )
+
     SectionTitle(tr("Saves & cache"))
 
     ActionRow(
