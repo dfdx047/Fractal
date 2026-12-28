@@ -441,24 +441,48 @@ namespace snd_core
 
 	void AX_DecodeSamplesPCM8_NoSrc(AXVPBInternal_t* internalShadowCopy, float* output, sint32 sampleCount)
 	{
-		// get variables
-		uint32 currentFracPos = (uint32)_swapEndianU16(internalShadowCopy->src.currentFrac);
-		uint32 ratio = _swapEndianU32(*(uint32*)&internalShadowCopy->src.ratioHigh);
-
 		uint32 endOffsetPtr = _swapEndianU32(*(uint32*)&internalShadowCopy->internalOffsets.endOffsetPtrHigh);
 		uint32 currentOffsetPtr = _swapEndianU32(*(uint32*)&internalShadowCopy->internalOffsets.currentOffsetPtrHigh);
+		uint32 loopOffsetPtr = _swapEndianU32(*(uint32*)&internalShadowCopy->internalOffsets.loopOffsetPtrHigh);
 		uint32 ptrHighExtension = _swapEndianU16(internalShadowCopy->internalOffsets.ptrHighExtension);
 
 		uint8* endOffsetAddr = memory_base + (endOffsetPtr | (ptrHighExtension << 29));
 		uint8* currentOffsetAddr = memory_base + (currentOffsetPtr | (ptrHighExtension << 29));
 
-		sint16 historySamples[4];
-		historySamples[0] = _swapEndianS16(internalShadowCopy->src.historySamples[0]);
-		historySamples[1] = _swapEndianS16(internalShadowCopy->src.historySamples[1]);
-		historySamples[2] = _swapEndianS16(internalShadowCopy->src.historySamples[2]);
-		historySamples[3] = _swapEndianS16(internalShadowCopy->src.historySamples[3]);
+		if (internalShadowCopy->playbackState == 0)
+		{
+			memset(output, 0, sizeof(float) * sampleCount);
+			return;
+		}
 
-		cemu_assert_debug(false); // todo
+		for (sint32 i = 0; i < sampleCount; i++)
+		{
+			sint32 s = (sint32)(sint8)*currentOffsetAddr;
+			s <<= 16;
+			output[i] = (float)s;
+			if (currentOffsetAddr == endOffsetAddr)
+			{
+				if (internalShadowCopy->internalOffsets.loopFlag)
+				{
+					currentOffsetAddr = memory_base + (loopOffsetPtr | (ptrHighExtension << 29));
+				}
+				else
+				{
+					internalShadowCopy->playbackState = 0;
+					for (i++; i < sampleCount; i++)
+						output[i] = 0.0f;
+					break;
+				}
+			}
+			else
+			{
+				currentOffsetAddr++;
+			}
+		}
+
+		currentOffsetPtr = (uint32)((uint8*)currentOffsetAddr - memory_base);
+		currentOffsetPtr &= 0x1FFFFFFF;
+		*(uint32*)&internalShadowCopy->internalOffsets.currentOffsetPtrHigh = _swapEndianU32(currentOffsetPtr);
 	}
 
 	void AX_DecodeSamplesPCM16_Linear(AXVPBInternal_t* internalShadowCopy, float* output, sint32 sampleCount)

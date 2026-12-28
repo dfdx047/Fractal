@@ -869,9 +869,8 @@ private fun EmulationSurfaces(
     val isPadVisible = wantsPad && !padOnSecondScreen
 
     DisposableEffect(showPresentation, secondDisplay) {
-        val display = secondDisplay
-        if (!showPresentation || display == null) return@DisposableEffect onDispose {}
-        val presentation = PadPresentation(context, display, padHolderCallback)
+        if (!showPresentation) return@DisposableEffect onDispose {}
+        val presentation = PadPresentation(context, secondDisplay, padHolderCallback)
         val shown = runCatching { presentation.show() }.isSuccess
         onDispose { if (shown) presentation.dismiss() }
     }

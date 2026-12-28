@@ -339,15 +339,24 @@ bool PPCRecompilerImlGen_FMSUB(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
-	// frB == frD leaves the function to the interpreter, as before fused ops existed: recompiling those 38 functions of
-	// Splinter Cell Blacklist ended in a guest null write once (1 of 4 runs), not worth the risk
-	if (frB == frD)
-		return false;
 	if (_UseFusedMultiplyAdd(false))
 	{
-		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMSUB, fprD, fprA, fprB, fprC);
+		// Use a distinct temp register when frB == frD so regR never aliases regB (fixes Watch Dogs op=fc6d1ab8
+		// while keeping Splinter Cell Blacklist safe from regR/regB aliasing).
+		if (frB == frD)
+		{
+			DefineTempFPR(fprTemp, 0);
+			ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMSUB, fprTemp, fprA, fprB, fprC);
+			ppcImlGenContext->emitInst().make_fpr_r_r(IMLOperation::OP_FPR_ASSIGN, fprD, fprTemp);
+		}
+		else
+		{
+			ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMSUB, fprD, fprA, fprB, fprC);
+		}
 		return true;
 	}
+	if (frB == frD)
+		return false;
 	if( frB == frD )
 	{
 		// if frB is already in frD we need a temporary register to store the product of frA*frC

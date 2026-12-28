@@ -295,6 +295,21 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		return;
 	}
 	auto renderPass = __CreateTemporaryRenderPass(pixelShader, *lcr);
+	// Check if an equivalent deduplicated pipeline (e.g. rasterizerDiscard streamout) is already queued/compiled
+	uint64 pipelineBaseHash = vertexShader->baseHash;
+	uint64 pipelineStateHash = VulkanRenderer::draw_calculateGraphicsPipelineHash(vertexShader->compatibleFetchShader, vertexShader, geometryShader, pixelShader, renderPass, *lcr);
+	m_pipelineIsCachedLock.lock();
+	const bool alreadyCached = !m_pipelineIsCached.emplace(pipelineBaseHash, pipelineStateHash).second;
+	m_pipelineIsCachedLock.unlock();
+	if (alreadyCached)
+	{
+		s_spinlockSharedInternal.lock();
+		delete lcr;
+		delete cachedPipeline;
+		VulkanRenderer::GetInstance()->ReleaseDestructibleObject(renderPass);
+		s_spinlockSharedInternal.unlock();
+		return;
+	}
 	// create pipeline info
 	m_pipelineIsCachedLock.lock();
 	PipelineInfo* pipelineInfo = new PipelineInfo(0, 0, vertexShader->compatibleFetchShader, vertexShader, pixelShader, geometryShader);
@@ -315,12 +330,6 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 		}
 		pipelineCompiler.Compile(true, true, false);
 	}
-	// on success, calculate pipeline hash and flag as present in cache
-	uint64 pipelineBaseHash = vertexShader->baseHash;
-	uint64 pipelineStateHash = VulkanRenderer::draw_calculateGraphicsPipelineHash(vertexShader->compatibleFetchShader, vertexShader, geometryShader, pixelShader, renderPass, *lcr);
-	m_pipelineIsCachedLock.lock();
-	m_pipelineIsCached.emplace(pipelineBaseHash, pipelineStateHash);
-	m_pipelineIsCachedLock.unlock();
 	// clean up
 	s_spinlockSharedInternal.lock();
 	delete pipelineInfo;

@@ -3851,9 +3851,6 @@ msgstr "Aplicar"
 msgid "Blue"
 msgstr "Azul"
 
-msgid "Custom color"
-msgstr "Cor personalizada"
-
 msgid "Green"
 msgstr "Verde"
 

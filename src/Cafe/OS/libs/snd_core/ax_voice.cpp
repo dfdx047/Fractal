@@ -345,6 +345,8 @@ namespace snd_core
 		internal->src.historySamples[1] = 0;
 		internal->src.historySamples[2] = 0;
 		internal->src.historySamples[3] = 0;
+		internal->adpcmData.yn1 = 0;
+		internal->adpcmData.yn2 = 0;
 		internal->reserved278 = 0;
 		internal->reserved27A = 0;
 		internal->reserved27C = 0;
@@ -648,6 +650,8 @@ namespace snd_core
 			internal->adpcmData.coef[i] = adpcm->a[i];
 		internal->adpcmData.gain = adpcm->gain;
 		internal->adpcmData.scale = adpcm->scale;
+		internal->adpcmData.yn1 = adpcm->yn1;
+		internal->adpcmData.yn2 = adpcm->yn2;
 		AXSetSyncFlag(vpb, AX_SYNCFLAG_ADPCMDATA);
 		AXVoiceProtection_Acquire(vpb);
 	}

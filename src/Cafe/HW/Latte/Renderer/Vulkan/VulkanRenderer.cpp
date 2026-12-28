@@ -508,7 +508,10 @@ void VulkanRenderer::GetDeviceFeatures()
 	{
 		m_featureControl.deviceExtensions.pipeline_creation_cache_control = false;
 		m_featureControl.deviceExtensions.pipeline_feedback = false;
-		cemuLog_log(LogType::Force, "Vulkan: PowerVR driver detected: using synchronous single-threaded pipeline compilation");
+		// PowerVR B-series drivers mishandle STORE_OP_NONE and feedback-loop layouts in deferred passes (BotW #42)
+		m_featureControl.deviceExtensions.load_store_op_none = false;
+		m_featureControl.deviceExtensions.attachment_feedback_loop_layout = false;
+		cemuLog_log(LogType::Force, "Vulkan: PowerVR driver detected: using synchronous single-threaded pipeline compilation + safe store ops");
 	}
 	m_featureControl.deviceExtensions.custom_border_color_without_format = m_featureControl.deviceExtensions.custom_border_color && bcf.customBorderColorWithoutFormat;
 	m_featureControl.shaderFloatControls.shaderRoundingModeRTEFloat32 = m_featureControl.deviceExtensions.shader_float_controls && pfcp.shaderRoundingModeRTEFloat32;

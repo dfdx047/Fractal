@@ -707,6 +707,8 @@ namespace snd_core
 				internalShadowCopy->adpcmData.coef[i] = internalVPB->adpcmData.coef[i];
 			internalShadowCopy->adpcmData.gain = internalVPB->adpcmData.gain;
 			internalShadowCopy->adpcmData.scale = internalVPB->adpcmData.scale;
+			internalShadowCopy->adpcmData.yn1 = internalVPB->adpcmData.yn1;
+			internalShadowCopy->adpcmData.yn2 = internalVPB->adpcmData.yn2;
 		}
 		if ((sync&AX_SYNCFLAG_SRCDATA) != 0)
 		{

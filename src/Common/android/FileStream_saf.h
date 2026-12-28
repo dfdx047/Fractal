@@ -1,11 +1,10 @@
 #pragma once
 
-#include "FdStream.h"
-
 class FileStreamSAF
 {
   public:
 	static FileStreamSAF* OpenFile(const fs::path& path);
+	~FileStreamSAF();
 
 	// size and seek
 	void SetPosition(uint64 pos);
@@ -33,6 +32,8 @@ class FileStreamSAF
 
   private:
 	FileStreamSAF(const fs::path& uri);
-	FdStream m_stream;
+	int m_fd = -1;
+	uint64 m_pos = 0;
+	uint64 m_size = 0;
 	bool m_isValid = false;
 };

@@ -12,6 +12,7 @@
 #include "util/helpers/Serializer.h"
 #include "Cafe/HW/Latte/Common/RegisterSerializer.h"
 #include "HW/Latte/Renderer/RendererCore.h"
+#include <sys/resource.h>
 #include <unistd.h>
 
 RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader, const LatteContextRegister& latteRegister)
@@ -625,6 +626,16 @@ void PipelineCompiler::InitRasterizerState(const LatteContextRegister& latteRegi
 	else
 		rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
 
+	if (rasterizer.rasterizerDiscardEnable == VK_TRUE)
+	{
+		// Canonicalize ignored rasterization fields so the driver pipeline cache hits across all bound states.
+		rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+		rasterizer.depthBiasEnable = VK_FALSE;
+		usesDepthBias = false;
+		rasterizer.cullMode = VK_CULL_MODE_NONE;
+		rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+	}
+
 	// multisampling
 	multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisampling.sampleShadingEnable = VK_FALSE;
@@ -662,6 +673,27 @@ void PipelineCompiler::InitBlendState(const LatteContextRegister& latteRegister,
 	usesBlendConstants = false;
 
 	const uint32 colorAttachmentCount = std::min<uint32>(renderPassObj->GetColorAttachmentCount(), static_cast<uint32>(colorBlendAttachments.size()));
+
+	if (rasterizer.rasterizerDiscardEnable == VK_TRUE)
+	{
+		for (size_t i = 0; i < colorAttachmentCount; i++)
+		{
+			auto& entry = colorBlendAttachments[i];
+			entry = {};
+			entry.blendEnable = VK_FALSE;
+			entry.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+		}
+		colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+		colorBlending.logicOpEnable = VK_FALSE;
+		colorBlending.logicOp = VK_LOGIC_OP_COPY;
+		colorBlending.attachmentCount = colorAttachmentCount;
+		colorBlending.pAttachments = colorAttachmentCount > 0 ? colorBlendAttachments.data() : nullptr;
+		colorBlending.blendConstants[0] = 0;
+		colorBlending.blendConstants[1] = 0;
+		colorBlending.blendConstants[2] = 0;
+		colorBlending.blendConstants[3] = 0;
+		return;
+	}
 
 	for (size_t i = 0; i < colorAttachmentCount; i++)
 	{
@@ -792,6 +824,17 @@ void PipelineCompiler::InitDescriptorSetLayouts(VulkanRenderer* vkRenderer, Pipe
 
 void PipelineCompiler::InitDepthStencilState(const LatteContextRegister& latteRegister)
 {
+	if (rasterizer.rasterizerDiscardEnable == VK_TRUE)
+	{
+		depthStencilState = {};
+		depthStencilState.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+		depthStencilState.depthTestEnable = VK_FALSE;
+		depthStencilState.depthWriteEnable = VK_FALSE;
+		depthStencilState.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+		depthStencilState.stencilTestEnable = VK_FALSE;
+		return;
+	}
+
 	// get depth control parameters
 	bool depthEnable = latteRegister.DB_DEPTH_CONTROL.get_Z_ENABLE();
 	auto depthFunc = latteRegister.DB_DEPTH_CONTROL.get_Z_FUNC();
@@ -938,9 +981,12 @@ bool PipelineCompiler::InitFromCurrentGPUState(PipelineInfo* pipelineInfo, const
 	InitViewportState();
 	bool usesDepthBias = false;
 	InitRasterizerState(latteRegister, vkRenderer, isPrimitiveRect, usesDepthBias);
+	if (rasterizer.rasterizerDiscardEnable == VK_TRUE)
+		m_vkPixelShader = nullptr;
 	bool usesBlendConstants = false;
 	InitBlendState(latteRegister, pipelineInfo, usesBlendConstants, renderPassObj);
-	InitDescriptorSetLayouts(vkRenderer, pipelineInfo, pipelineInfo->vertexShader, pipelineInfo->pixelShader, pipelineInfo->geometryShader);
+	LatteDecompilerShader* effectivePixelShader = (rasterizer.rasterizerDiscardEnable == VK_TRUE) ? nullptr : pipelineInfo->pixelShader;
+	InitDescriptorSetLayouts(vkRenderer, pipelineInfo, pipelineInfo->vertexShader, effectivePixelShader, pipelineInfo->geometryShader);
 
 	// ##########################################################################################################################################
 
@@ -1095,6 +1141,12 @@ bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool show
 	std::optional<PerfLog::RenderStage> stage;
 	if (isRenderThread)
 		stage.emplace("vkCreateGraphicsPipelines ps", m_vkPixelShader ? m_vkPixelShader->GetBaseHash() : 0);
+	// Serialize rasterizer-discard (streamout GPGPU) pipeline compilations so 2 preload threads never
+	// compile two multi-MB Watch Dogs vertex shaders simultaneously and spike driver compiler RSS >3 GB.
+	static std::mutex s_discardCompileMutex;
+	std::unique_lock<std::mutex> discardLock(s_discardCompileMutex, std::defer_lock);
+	if (rasterizer.rasterizerDiscardEnable == VK_TRUE)
+		discardLock.lock();
 	while (retryCount < 3)
 	{
 		std::shared_lock lock(vkRenderer->m_pipeline_cache_save_mutex);
@@ -1205,6 +1257,9 @@ static ConcurrentQueue<PipelineCompiler*> s_pipelineCompileRequests;
 static void compilePipeline_thread(sint32 threadIndex)
 {
 	SetThreadName("compilePl");
+	// Run background shader/pipeline compilation at lower scheduling priority (nice +10) so LatteThread
+	// and PPC cores keep priority during gameplay, cutting compile stutter without slowing warm-up when idle.
+	setpriority(PRIO_PROCESS, 0, 10);
 	while (!s_compileThreadsShutdownSignal)
 	{
 		PipelineCompiler* request = s_pipelineCompileRequests.pop();

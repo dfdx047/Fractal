@@ -348,21 +348,66 @@ void LatteTexture_Delete(LatteTexture* texture)
 	delete texture;
 }
 
+#if defined(__linux__) || defined(__ANDROID__)
+static uint64 LatteTC_ReadMemAvailableMB()
+{
+	FILE* f = fopen("/proc/meminfo", "r");
+	if (!f)
+		return 4096;
+	char line[128];
+	uint64 availKb = 4096ull * 1024ull;
+	while (fgets(line, sizeof(line), f))
+	{
+		unsigned long long val = 0;
+		if (sscanf(line, "MemAvailable: %llu kB", &val) == 1)
+		{
+			availKb = static_cast<uint64>(val);
+			break;
+		}
+	}
+	fclose(f);
+	return availKb / 1024ull;
+}
+#endif
+
+static int LatteTC_GetMemoryPressureLevel()
+{
+#if defined(__linux__) || defined(__ANDROID__)
+	static uint32 s_lastCheckFrame = 0;
+	static int s_pressureLevel = 0;
+	static uint64 s_lastAvailMb = 4096;
+	if (LatteGPUState.frameCounter - s_lastCheckFrame >= 60u)
+	{
+		s_lastCheckFrame = LatteGPUState.frameCounter;
+		s_lastAvailMb = LatteTC_ReadMemAvailableMB();
+		const int newLevel = (s_lastAvailMb < 900) ? 2 : (s_lastAvailMb < 1536 ? 1 : 0);
+		if (newLevel != s_pressureLevel && newLevel > 0)
+			cemuLog_log(LogType::Force, "LatteTC: RAM pressure level {} ({} MB available) - accelerating LRU texture eviction", newLevel, s_lastAvailMb);
+		s_pressureLevel = newLevel;
+	}
+	return s_pressureLevel;
+#else
+	return 0;
+#endif
+}
+
 /*
  * Checks if the texture can be dropped from the cache and if yes, delete it
  * Returns true if the texture was deleted
  */
-bool LatteTC_CleanupCheckTexture(LatteTexture* texture, uint32 currentTick)
+bool LatteTC_CleanupCheckTexture(LatteTexture* texture, uint32 currentTick, int pressureLevel = 0)
 {
 	if (texture->isHostOnlyCopy)
 		return false; // deleted with the texture that owns it
 	uint32 currentFrameCount = LatteGPUState.frameCounter;
 	uint32 ticksSinceLastAccess = currentTick - texture->lastAccessTick;
 	uint32 framesSinceLastAccess = currentFrameCount - texture->lastAccessFrameCount;
+	const uint32 ramEvictMs = (pressureLevel >= 2) ? (8u * 1000u) : (pressureLevel == 1 ? (30u * 1000u) : (120u * 1000u));
+	const uint32 ramEvictFrames = (pressureLevel >= 2) ? 180u : (pressureLevel == 1 ? 600u : 2000u);
 	if( !texture->isUpdatedOnGPU )
 	{
 		// RAM-only textures are safe to be deleted since we can always restore them from RAM
-		if( ticksSinceLastAccess >= (120*1000) && framesSinceLastAccess >= 2000 )
+		if( ticksSinceLastAccess >= ramEvictMs && framesSinceLastAccess >= ramEvictFrames )
 		{
 			LatteTexture_Delete(texture);
 			return true;
@@ -375,8 +420,10 @@ bool LatteTC_CleanupCheckTexture(LatteTexture* texture, uint32 currentTick)
 		LatteTexture_Delete(texture);
 		return true;
 	}
-	// if unused for more than 5 seconds, start deleting views since they are cheap to recreate
-	if (ticksSinceLastAccess >= 5 * 1000 && framesSinceLastAccess >= 30)
+	// if unused for more than 5 seconds (or 1s under high RAM pressure), start deleting views since they are cheap to recreate
+	const uint32 viewEvictMs = (pressureLevel >= 2) ? (1u * 1000u) : (5u * 1000u);
+	const uint32 viewEvictFrames = (pressureLevel >= 2) ? 15u : 30u;
+	if (ticksSinceLastAccess >= viewEvictMs && framesSinceLastAccess >= viewEvictFrames)
 	{
 		for (sint32 i = 0; i < 3; i++)
 		{
@@ -401,11 +448,13 @@ void LatteTC_CleanupUnusedTextures()
 {
 	static size_t currentScanIndex = 0;
 	uint32 currentTick = LatteGPU_GetTick();
-	sint32 maxDelete = 10;
+	const int pressureLevel = LatteTC_GetMemoryPressureLevel();
+	sint32 maxDelete = (pressureLevel >= 2) ? 50 : (pressureLevel == 1 ? 25 : 10);
+	const sint32 maxScan = (pressureLevel >= 2) ? 200 : (pressureLevel == 1 ? 80 : 25);
 	std::vector<LatteTexture*>& allTextures = LatteTexture::GetAllTextures();
 	if (!allTextures.empty())
 	{
-		for (sint32 c = 0; c < 25; c++)
+		for (sint32 c = 0; c < maxScan; c++)
 		{
 			if (currentScanIndex >= allTextures.size())
 				currentScanIndex = 0;
@@ -413,7 +462,7 @@ void LatteTC_CleanupUnusedTextures()
 			currentScanIndex++;
 			if (!texItr)
 				continue;
-			if (LatteTC_CleanupCheckTexture(texItr, currentTick))
+			if (LatteTC_CleanupCheckTexture(texItr, currentTick, pressureLevel))
 			{
 				maxDelete--;
 				if (maxDelete <= 0)

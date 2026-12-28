@@ -76,57 +76,78 @@ uint64 VulkanRenderer::draw_calculateGraphicsPipelineHash(const LatteFetchShader
 
 	stateHash = std::rotl<uint64>(stateHash, 13);
 
-	if (pixelShader)
-		stateHash += pixelShader->baseHash + pixelShader->auxHash;
+	const bool rasterizerDiscard = lcr.PA_CL_CLIP_CNTL.get_DX_RASTERIZATION_KILL() && lcr.PA_CL_VTE_CNTL.get_VPORT_X_OFFSET_ENA();
 
-	stateHash = std::rotl<uint64>(stateHash, 13);
-
-	uint32 polygonCtrl = lcr.PA_SU_SC_MODE_CNTL.getRawValue();
-	stateHash += polygonCtrl;
-	stateHash = std::rotl<uint64>(stateHash, 7);
-
-	stateHash += ctxRegister[Latte::REGADDR::PA_CL_CLIP_CNTL];
-	stateHash = std::rotl<uint64>(stateHash, 7);
-
-	const auto colorControlReg = ctxRegister[Latte::REGADDR::CB_COLOR_CONTROL];
-	stateHash += colorControlReg;
-
-	stateHash += ctxRegister[Latte::REGADDR::CB_TARGET_MASK];
-
-	const uint32 blendEnableMask = (colorControlReg >> 8) & 0xFF;
-	if (blendEnableMask)
+	if (rasterizerDiscard)
 	{
-		for (auto i = 0; i < 8; ++i)
-		{
-			if (((blendEnableMask & (1 << i))) == 0)
-				continue;
-			stateHash = std::rotl<uint64>(stateHash, 7);
-			stateHash += ctxRegister[Latte::REGADDR::CB_BLEND0_CONTROL + i];
-		}
-	}
-
-	stateHash += renderPassObj->m_hashForPipeline;
-
-	uint32 depthControl = ctxRegister[Latte::REGADDR::DB_DEPTH_CONTROL];
-	bool stencilTestEnable = depthControl & 1;
-	if (stencilTestEnable)
-	{
-		stateHash += ctxRegister[mmDB_STENCILREFMASK];
-		stateHash = std::rotl<uint64>(stateHash, 17);
-		if(depthControl & (1<<7)) // back stencil enable
-		{
-			stateHash += ctxRegister[mmDB_STENCILREFMASK_BF];
-			stateHash = std::rotl<uint64>(stateHash, 13);
-		}
+		// When rasterizerDiscardEnable is true (e.g. Watch Dogs streamout GPGPU jobs), no fragment stage runs and
+		// blend/depth/stencil/cull state is ignored by Vulkan. Hashing only VS/GS/clip/renderPass/stepRate avoids
+		// recompiling the same huge streamout vertex shader (5-16 s on Mali) for every previously-bound PS/blend/depth.
+		stateHash += ctxRegister[Latte::REGADDR::PA_CL_CLIP_CNTL];
+		stateHash = std::rotl<uint64>(stateHash, 7);
+		stateHash += renderPassObj->m_hashForPipeline;
 	}
 	else
 	{
-		// zero out stencil related bits (8-31)
-		depthControl &= 0xFF;
-	}
+		if (pixelShader)
+			stateHash += pixelShader->baseHash + pixelShader->auxHash;
 
-	stateHash = std::rotl<uint64>(stateHash, 17);
-	stateHash += depthControl;
+		stateHash = std::rotl<uint64>(stateHash, 13);
+
+		uint32 polygonCtrl = lcr.PA_SU_SC_MODE_CNTL.getRawValue();
+		stateHash += polygonCtrl;
+		stateHash = std::rotl<uint64>(stateHash, 7);
+
+		stateHash += ctxRegister[Latte::REGADDR::PA_CL_CLIP_CNTL];
+		stateHash = std::rotl<uint64>(stateHash, 7);
+
+		const auto colorControlReg = ctxRegister[Latte::REGADDR::CB_COLOR_CONTROL];
+		stateHash += colorControlReg;
+
+		stateHash += ctxRegister[Latte::REGADDR::CB_TARGET_MASK];
+
+		const uint32 blendEnableMask = (colorControlReg >> 8) & 0xFF;
+		if (blendEnableMask)
+		{
+			for (auto i = 0; i < 8; ++i)
+			{
+				if (((blendEnableMask & (1 << i))) == 0)
+					continue;
+				stateHash = std::rotl<uint64>(stateHash, 7);
+				stateHash += ctxRegister[Latte::REGADDR::CB_BLEND0_CONTROL + i];
+			}
+		}
+
+		stateHash += renderPassObj->m_hashForPipeline;
+
+		uint32 depthControl = ctxRegister[Latte::REGADDR::DB_DEPTH_CONTROL];
+		bool stencilTestEnable = depthControl & 1;
+		if (stencilTestEnable)
+		{
+			stateHash += ctxRegister[mmDB_STENCILREFMASK];
+			stateHash = std::rotl<uint64>(stateHash, 17);
+			if(depthControl & (1<<7)) // back stencil enable
+			{
+				stateHash += ctxRegister[mmDB_STENCILREFMASK_BF];
+				stateHash = std::rotl<uint64>(stateHash, 13);
+			}
+		}
+		else
+		{
+			// zero out stencil related bits (8-31)
+			depthControl &= 0xFF;
+		}
+
+		stateHash = std::rotl<uint64>(stateHash, 17);
+		stateHash += depthControl;
+
+		// polygon offset
+		if (polygonCtrl & (1 << 11))
+		{
+			// front offset enabled
+			stateHash += 0x1111;
+		}
+	}
 
 	// step rate divisor is part of the pipeline
 	uint32 stepRate0 = lcr.GetRawView()[Latte::REGADDR::VGT_INSTANCE_STEP_RATE_0];
@@ -135,13 +156,6 @@ uint64 VulkanRenderer::draw_calculateGraphicsPipelineHash(const LatteFetchShader
 		stateHash += (0xcac61ffb * stepRate0);
 	if ( (fetchShader->stepRateRegMask&2) && stepRate1 != 1)
 		stateHash += (0x9c181711 * stepRate1);
-
-	// polygon offset
-	if (polygonCtrl & (1 << 11))
-	{
-		// front offset enabled
-		stateHash += 0x1111;
-	}
 
 	return stateHash;
 }
@@ -1319,7 +1333,7 @@ void VulkanRenderer::draw_prepareDescriptorSets(PipelineInfo* pipeline_info, VkD
 	};
 
 	vertexDS = prepareShaderDescriptors(vertexShader);
-	pixelDS = prepareShaderDescriptors(pixelShader);
+	pixelDS = (pipeline_info->m_vkrObjPipeline->m_pixelDSL != VK_NULL_HANDLE) ? prepareShaderDescriptors(pixelShader) : nullptr;
 	geometryDS = prepareShaderDescriptors(geometryShader);
 }
 
@@ -2398,7 +2412,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 			cemu_assert_debug(false);
 		}
 #endif
-		if (!m_state.activeVertexDS || (pixelShader && !m_state.activePixelDS) || (geometryShader && !m_state.activeGeometryDS)) [[unlikely]]
+		if (!m_state.activeVertexDS || (pixelShader && pipeline_info->m_vkrObjPipeline->m_pixelDSL != VK_NULL_HANDLE && !m_state.activePixelDS) || (geometryShader && !m_state.activeGeometryDS)) [[unlikely]]
 		{
 			draw_prepareDescriptorSets(pipeline_info, m_state.activeVertexDS, m_state.activePixelDS, m_state.activeGeometryDS);
 			m_state.descriptorSetsChanged = true;
