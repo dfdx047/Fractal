@@ -3,11 +3,70 @@
 All notable changes to Fractal. Commit references point to `github.com/dfdx047/Fractal/commit/<hash>`; the
 [roadmap](docs/ROADMAP.md) has the full list with the problem behind each fix.
 
-Translations (release notes): v0.3-beta [Português (Brasil)](docs/release-notes/v0.3-beta.md#português-brasil) ·
+Translations (release notes): v0.4-beta [Português (Brasil)](docs/release/v0.4-beta.md#português-brasil) ·
+[Español](docs/release/v0.4-beta.md#español); v0.3-beta [Português (Brasil)](docs/release-notes/v0.3-beta.md#português-brasil) ·
 [Español](docs/release-notes/v0.3-beta.md#español); v0.2-beta [Português (Brasil)](docs/release-notes/v0.2-beta.md#português-brasil) ·
 [Español](docs/release-notes/v0.2-beta.md#español); v0.1-beta
 [Português (Brasil)](docs/release-notes/v0.1-beta.md#português-brasil) ·
 [Español](docs/release-notes/v0.1-beta.md#español).
+
+## v0.4-beta (2026-12-28)
+
+### Added
+
+- **Native ZeroFG v1.3.0 optical-flow frame generation:** selectable `ReallyZero`, `Zero` (Quality), and `ZeroLight`
+  presets with `Auto`, `Compat` (Mali), and `Lite` (Vulkan 1.1 graphics fallback for Adreno 610) backends, automatic
+  60 / 90 / 120 Hz pacing (up to 4x / 120 FPS on 120 Hz displays + anti-stall FIFO cap on 60 Hz panels), Adreno 8xx
+  KGSL preemption guard, finite 2 s swapchain fence timeout, and safe `SuspendAndDrain()` / `ResetHistoryAndResume()`
+  across Save States and sleep/wake (`75c17108`, `c44f0143`, `494a9f81`, `e02260db`, `53506d03`).
+- **PPSSPP-style 5-slot Save States (`.fsst`):** visual 16:9 thumbnails, Quick Save/Load, **Undo Load**, CRC32 + RPX
+  hash verification, *Cold Restart* fallback, and 4 MB streaming Zstd compression (**+31 MB `VmHWM`** delta across 3/3
+  consecutive Save/Load cycles on 4 GB RAM Mi A3, 0 OOM) (`3426d4e9`, `e02260db`).
+- **Single-swapchain GamePad PiP & dual-screen support (#46, #47):** composites the GamePad (DRC) directly in the TV
+  Vulkan output render pass with **0.0% FPS overhead** (RP5 *SM3DW* `59.90` vs `59.90 FPS`, `1% low 56.25`), prioritizes
+  built-in secondary displays on dual-screen handhelds (AYN Thor `#47`), and adds an on-screen **Simulated Gyroscope**
+  overlay (`#46`) (`0e5be19a`, `bed1205b`).
+- **Per-game controller profiles (`TitleId`) & deadzone/gyro controls (#46, #49):** per-game P1 controller type
+  (`GamePad VPAD`, `Pro Controller`, `Classic`), per-game GamePad display mode, configurable **Scaled Radial Deadzone**
+  (`5–30%`), live gyro sensitivity (`50–250%`), automatic controller requirement hints, and `resetAllActiveInputs()` on
+  focus loss / pause / menu open (`01f0fb1c`).
+- **Streaming external Update/DLC installer & `keys.txt` manager (#39):** install Updates/DLCs directly from `.zip`
+  archives or NUS/Loadiine folders with `TitleId` verification (`b873bc3b`) and import/reload `keys.txt` live in-app
+  (`494a9f81`).
+- **Smart Auto GamePad → TV audio mixer (#36):** orthogonal residual extraction brings GamePad-only voices (*Star Fox
+  Zero*) to TV output without saturating mirrored games (*SM3DW*), plus post-LoadState DMA/Cubeb flush (`0e5be19a`,
+  `494a9f81`).
+
+### Performance
+
+- **SmartFramePacer (1:2 early CPU/GX2 draw skip) & tuned `LatteDRS`:** skips GPU draw/texture work early in
+  `draw_beginSequence()` while keeping 100% Wii U logic/physics/audio speed, paired with asymmetric-EWMA `LatteDRS`
+  hysteresis and LIFO burst pipeline prioritization (`40452d62`).
+  - **Mi A3 (Adreno 610):** *SM3DW* **58.83 FPS median** (`1% low 36.57`, `0` JIT fallbacks), **-92%** audio underruns.
+  - **RG Cube (Mali-G57):** *SM3DW* **59.88 FPS median** (`1% low 55.22`, `0` JIT fallbacks), dynamic `100% ↔ 75%` DRS.
+  - **POCO X6 Pro (Mali-G615):** *BotW* (`720p`) **+11.2%** (`16.96 → 18.86 FPS`, `1% low 14.37 → 15.13`) with RAM
+    steady at **76–78%** (earlier Mali 6–8 GB texture eviction, `#44`, `#52`, `62c070c8`, `1d776e8b`).
+- **O(1) `CubebAPI` circular ring buffer & anti-click ramp (#38):** removes mutex-held `std::vector::erase()` memmoves,
+  enforces `>= 33 ms` Android jitter cushion, and adds a 32-frame fade-out/fade-in ramp on underruns (`1d776e8b`).
+
+### Fixed
+
+- **Call of Duty: Black Ops II (#40):** implemented missing **DRC0 AUX bus store** and fixed inverted 1-pole LPF
+  feedback sign (`+ b0`) in `snd_core/ax_mix.cpp`, restoring rifle shots, machine gun fire, mortars, and grenade
+  explosions at 59.95 FPS without external `.rpl` files (`53506d03`).
+- **Game & Wario (#33):** added null-attachment guards in `LatteMRT::UpdateCurrentFBO()` fixing `SIGSEGV 0x8` (`59.84`
+  FPS on POCO X6 Pro) (`1d776e8b`).
+- **The Amazing Spider-Man 2 (#34):** atomic `.tmp` rename & `.loading` crash-sentinel for Mali driver pipeline cache
+  (`59.85 FPS` on RG Cube, `0` crashes) (`e02260db`).
+- **Paper Mario: Color Splash (#35):** Port Prisma shader stability & 3/3 ZeroFG x2 suspend/resume cycles on Odin 3
+  (`60.1–61.9 FPS` presented, `0` `DEVICE_LOST`) (`e02260db`, `40452d62`).
+- **Watch Dogs (#49):** removed orthogonal `kMinAxisValue` stick drift, fixed `fc6d1ab8` interpreter fallback, added
+  streamout dedup; verified 5m 55s real Chicago 3D gameplay on POCO X6 Pro (`0` drift, `0` stuck buttons, `0` JIT
+  fallbacks, `0` stalls after 2m 12s) (`62c070c8`, `01f0fb1c`, `1d776e8b`).
+- **Large `.wux`/`.wud` > 4 GB, JIT opcodes & Vulkan output shader:** 64-bit `pread64` + `FST.cpp` overflow fixes
+  (`62c070c8`, `494a9f81`), ARM64 JIT `fmsub`/`mcrxr`/`nego.`/`mullwo.`/`fctiw` (`#51`), ADPCM `yn1/yn2` +
+  `AX_DecodeSamplesPCM8_NoSrc` (`62c070c8`), and output shader `max(rgb, 0.0)` / `alpha = 1.0` / `VkSubpassDependency`
+  hardening (`#32`, `#41`, `#42`) (`1d776e8b`).
 
 ## v0.3-beta (2026-12-06)
 
