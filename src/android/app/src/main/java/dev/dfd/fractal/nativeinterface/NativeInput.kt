@@ -379,4 +379,8 @@ object NativeInput {
     /** Writes the named profile [name] holding only the emulated controller type, without mappings. */
     @JvmStatic
     external fun saveControllerTypeProfile(name: String, emulatedControllerType: Int): Boolean
+
+    /** Touch event on the single-swapchain GamePad PiP overlay in normalized [0..1] GamePad coordinates. */
+    @JvmStatic
+    external fun onPadPipTouch(normX: Float, normY: Float, isDown: Boolean)
 }

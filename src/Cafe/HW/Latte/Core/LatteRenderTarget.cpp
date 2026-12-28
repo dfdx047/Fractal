@@ -1150,8 +1150,15 @@ void LatteRenderTarget_itHLECopyColorBufferToScanBuffer(MPTR colorBufferPtr, uin
 	// with the screens swapped (GamePad on the main screen) the pad window, e.g. the second screen of a dual screen
 	// handheld, shows the TV image instead (from SapphireRhodonite's android-port-dual)
 	const bool padWindowShowsTV = WindowSystem::GetWindowInfo().swap_screens;
-	if ((renderTarget & (padWindowShowsTV ? RENDER_TARGET_TV : RENDER_TARGET_DRC)) && g_renderer->IsPadWindowActive())
+	const uint32 secondaryTarget = padWindowShowsTV ? RENDER_TARGET_TV : RENDER_TARGET_DRC;
+	if ((renderTarget & secondaryTarget) && g_renderer->IsPadWindowActive())
 		LatteRenderTarget_copyToBackbuffer(texView, true);
+	else if ((renderTarget & secondaryTarget) && WindowSystem::GetWindowInfo().pip_enabled.load(std::memory_order_relaxed))
+	{
+		LatteTexture_UpdateDataToLatest(texView->baseTexture);
+		LatteTC_MarkTextureStillInUse(texView->baseTexture);
+		g_renderer->UpdatePipFrame(texView);
+	}
 	if (((renderTarget & RENDER_TARGET_TV) && !showDRC) || ((renderTarget & RENDER_TARGET_DRC) && showDRC))
 		LatteRenderTarget_copyToBackbuffer(texView, false);
 }

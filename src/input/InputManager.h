@@ -87,9 +87,17 @@ public:
 		bool left_down_toggle = false;
 		bool right_down_toggle = false;
 	} m_main_mouse{}, m_pad_mouse{}, m_main_touch{}, m_pad_touch{};
+	struct PipTouchInfo
+	{
+		mutable std::shared_mutex m_mutex;
+		glm::vec2 norm_pos{}; // normalized [0..1] in GamePad 854x480 space
+		bool down = false;
+		bool down_toggle = false;
+	} m_pip_touch{};
 	glm::ivec2 get_mouse_position(bool pad_window) const;
 	std::optional<glm::ivec2> get_left_down_mouse_info(bool* is_pad);
 	std::optional<glm::ivec2> get_right_down_mouse_info(bool* is_pad);
+	std::optional<glm::vec2> get_pip_touch_info();
 
 	std::atomic<float> m_mouse_wheel;
 private:

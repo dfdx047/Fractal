@@ -1078,10 +1078,13 @@ VulkanRenderer::~VulkanRenderer()
 
 	for (auto& target : m_outputPassTarget)
 		outputPass_destroyTarget(target);
+	outputPass_destroyTarget(m_pipTarget);
 	if (m_outputPassRenderPass != VK_NULL_HANDLE)
 		vkDestroyRenderPass(m_logicalDevice, m_outputPassRenderPass, nullptr);
 	if (m_outputPassSampler != VK_NULL_HANDLE)
 		vkDestroySampler(m_logicalDevice, m_outputPassSampler, nullptr);
+	if (m_pipSampler != VK_NULL_HANDLE)
+		vkDestroySampler(m_logicalDevice, m_pipSampler, nullptr);
 
 	vkDestroyDescriptorPool(m_logicalDevice, m_descriptorPool, nullptr);
 	for (VkDescriptorPool pool : m_extraDescriptorPools)
@@ -4428,6 +4431,14 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 
 	auto pipeline = backbufferBlit_createGraphicsPipeline(m_swapchainDescriptorSetLayout, padView, shader);
 
+	const auto& winInfo = WindowSystem::GetWindowInfo();
+	const bool drawPip = !padView && winInfo.pip_enabled.load(std::memory_order_relaxed) &&
+	                     m_pipHasValidFrame && m_pipTarget.descriptorSet != VK_NULL_HANDLE &&
+	                     RendererOutputShader::s_copy_shader != nullptr;
+	VkPipeline pipPipeline = VK_NULL_HANDLE;
+	if (drawPip)
+		pipPipeline = backbufferBlit_createGraphicsPipeline(m_swapchainDescriptorSetLayout, false, RendererOutputShader::s_copy_shader);
+
 	VkRenderPassBeginInfo renderPassInfo = {};
 	renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	renderPassInfo.renderPass = chainInfo.m_swapchainRenderPass;
@@ -4472,6 +4483,38 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 
 	vkCmdDraw(m_state.currentCommandBuffer, 6, 1, 0, 0);
 
+	// Composite GamePad PiP quad directly inside the TV output pass (zero extra swapchain / vkQueuePresentKHR)
+	if (drawPip && pipPipeline != VK_NULL_HANDLE)
+	{
+		const auto ext = chainInfo.getExtent();
+		const float px = std::clamp(winInfo.pip_x.load(std::memory_order_relaxed), 0.0f, 0.96f);
+		const float py = std::clamp(winInfo.pip_y.load(std::memory_order_relaxed), 0.0f, 0.96f);
+		const float pw = std::clamp(winInfo.pip_w.load(std::memory_order_relaxed), 0.05f, 1.0f - px);
+		const float ph = std::clamp(winInfo.pip_h.load(std::memory_order_relaxed), 0.05f, 1.0f - py);
+
+		VkViewport pipVp{};
+		pipVp.x = px * (float)ext.width;
+		pipVp.y = py * (float)ext.height;
+		pipVp.width = std::max(1.0f, pw * (float)ext.width);
+		pipVp.height = std::max(1.0f, ph * (float)ext.height);
+		pipVp.minDepth = 0.0f;
+		pipVp.maxDepth = 1.0f;
+		vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &pipVp);
+
+		if (m_state.currentPipeline != pipPipeline)
+		{
+			vkCmdBindPipeline(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipPipeline);
+			m_state.currentPipeline = pipPipeline;
+		}
+		RendererOutputShader::OutputUniformVariables pipUniforms = uniforms;
+		pipUniforms.textureSrcResolution = {(float)m_pipTarget.width, (float)m_pipTarget.height};
+		pipUniforms.nativeResolution = {(float)m_pipTarget.width, (float)m_pipTarget.height};
+		pipUniforms.outputResolution = {pipVp.width, pipVp.height};
+		auto pipUniformOffset = uniformData_uploadUniformDataBufferGetOffset({(uint8*)&pipUniforms, sizeof(pipUniforms)});
+		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &m_pipTarget.descriptorSet, 1, &pipUniformOffset);
+		vkCmdDraw(m_state.currentCommandBuffer, 6, 1, 0, 0);
+	}
+
 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
 
 	// restore viewport and scissor
@@ -4482,48 +4525,69 @@ void VulkanRenderer::backbufferBlit_drawToSwapchain(bool padView, RendererOutput
 	chainInfo.hasDefinedSwapchainImage = true;
 }
 
-VulkanRenderer::OutputPassTarget& VulkanRenderer::outputPass_getTarget(bool padView, uint32 width, uint32 height)
+void VulkanRenderer::outputPass_ensureRenderPass()
+{
+	if (m_outputPassRenderPass != VK_NULL_HANDLE)
+		return;
+	constexpr VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT;
+	VkAttachmentDescription colorAttachment{};
+	colorAttachment.format = format;
+	colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+	colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_GENERAL;
+
+	VkAttachmentReference colorAttachmentRef{};
+	colorAttachmentRef.attachment = 0;
+	colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	VkSubpassDescription subpass{};
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &colorAttachmentRef;
+
+	VkRenderPassCreateInfo renderPassInfo{};
+	renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	renderPassInfo.attachmentCount = 1;
+	renderPassInfo.pAttachments = &colorAttachment;
+	renderPassInfo.subpassCount = 1;
+	renderPassInfo.pSubpasses = &subpass;
+	if (vkCreateRenderPass(m_logicalDevice, &renderPassInfo, nullptr, &m_outputPassRenderPass) != VK_SUCCESS)
+		UnrecoverableError("Failed to create render pass for the output filter");
+
+	// the second pass reads exact texels
+	VkSamplerCreateInfo samplerInfo{};
+	samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	samplerInfo.magFilter = VK_FILTER_NEAREST;
+	samplerInfo.minFilter = VK_FILTER_NEAREST;
+	samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+	samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	samplerInfo.compareOp = VK_COMPARE_OP_NEVER;
+	samplerInfo.maxAnisotropy = 1.0f;
+	samplerInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+	if (vkCreateSampler(m_logicalDevice, &samplerInfo, nullptr, &m_outputPassSampler) != VK_SUCCESS)
+		UnrecoverableError("Failed to create sampler for the output filter");
+}
+
+VulkanRenderer::OutputPassTarget& VulkanRenderer::outputPass_getPipTarget(uint32 width, uint32 height)
 {
 	constexpr VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT;
-	OutputPassTarget& target = m_outputPassTarget[padView ? 1 : 0];
-	if (target.image != VK_NULL_HANDLE && target.width == width && target.height == height)
-		return target;
+	if (m_pipTarget.image != VK_NULL_HANDLE && m_pipTarget.width == width && m_pipTarget.height == height)
+		return m_pipTarget;
 
-	if (m_outputPassRenderPass == VK_NULL_HANDLE)
+	outputPass_ensureRenderPass();
+
+	if (m_pipSampler == VK_NULL_HANDLE)
 	{
-		VkAttachmentDescription colorAttachment{};
-		colorAttachment.format = format;
-		colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
-		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-		colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		colorAttachment.finalLayout = VK_IMAGE_LAYOUT_GENERAL;
-
-		VkAttachmentReference colorAttachmentRef{};
-		colorAttachmentRef.attachment = 0;
-		colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-		VkSubpassDescription subpass{};
-		subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-		subpass.colorAttachmentCount = 1;
-		subpass.pColorAttachments = &colorAttachmentRef;
-
-		VkRenderPassCreateInfo renderPassInfo{};
-		renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-		renderPassInfo.attachmentCount = 1;
-		renderPassInfo.pAttachments = &colorAttachment;
-		renderPassInfo.subpassCount = 1;
-		renderPassInfo.pSubpasses = &subpass;
-		if (vkCreateRenderPass(m_logicalDevice, &renderPassInfo, nullptr, &m_outputPassRenderPass) != VK_SUCCESS)
-			UnrecoverableError("Failed to create render pass for the output filter");
-
-		// the second pass reads exact texels
 		VkSamplerCreateInfo samplerInfo{};
 		samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-		samplerInfo.magFilter = VK_FILTER_NEAREST;
-		samplerInfo.minFilter = VK_FILTER_NEAREST;
+		samplerInfo.magFilter = VK_FILTER_LINEAR;
+		samplerInfo.minFilter = VK_FILTER_LINEAR;
 		samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
 		samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 		samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -4531,9 +4595,185 @@ VulkanRenderer::OutputPassTarget& VulkanRenderer::outputPass_getTarget(bool padV
 		samplerInfo.compareOp = VK_COMPARE_OP_NEVER;
 		samplerInfo.maxAnisotropy = 1.0f;
 		samplerInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
-		if (vkCreateSampler(m_logicalDevice, &samplerInfo, nullptr, &m_outputPassSampler) != VK_SUCCESS)
-			UnrecoverableError("Failed to create sampler for the output filter");
+		if (vkCreateSampler(m_logicalDevice, &samplerInfo, nullptr, &m_pipSampler) != VK_SUCCESS)
+			UnrecoverableError("Failed to create linear sampler for GamePad PiP");
 	}
+
+	if (m_pipTarget.image != VK_NULL_HANDLE)
+	{
+		SubmitCommandBuffer();
+		WaitDeviceIdle();
+		outputPass_destroyTarget(m_pipTarget);
+		m_pipHasValidFrame = false;
+	}
+
+	VkImageCreateInfo imageInfo{};
+	imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	imageInfo.imageType = VK_IMAGE_TYPE_2D;
+	imageInfo.format = format;
+	imageInfo.extent = { width, height, 1 };
+	imageInfo.mipLevels = 1;
+	imageInfo.arrayLayers = 1;
+	imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+	imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	if (vkCreateImage(m_logicalDevice, &imageInfo, nullptr, &m_pipTarget.image) != VK_SUCCESS)
+		UnrecoverableError("Failed to create image for GamePad PiP");
+	m_pipTarget.allocation = memoryManager->imageMemoryAllocate(m_pipTarget.image);
+
+	VkImageViewCreateInfo viewInfo{};
+	viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	viewInfo.image = m_pipTarget.image;
+	viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	viewInfo.format = format;
+	viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+	if (vkCreateImageView(m_logicalDevice, &viewInfo, nullptr, &m_pipTarget.view) != VK_SUCCESS)
+		UnrecoverableError("Failed to create image view for GamePad PiP");
+
+	VkFramebufferCreateInfo framebufferInfo{};
+	framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+	framebufferInfo.renderPass = m_outputPassRenderPass;
+	framebufferInfo.attachmentCount = 1;
+	framebufferInfo.pAttachments = &m_pipTarget.view;
+	framebufferInfo.width = width;
+	framebufferInfo.height = height;
+	framebufferInfo.layers = 1;
+	if (vkCreateFramebuffer(m_logicalDevice, &framebufferInfo, nullptr, &m_pipTarget.framebuffer) != VK_SUCCESS)
+		UnrecoverableError("Failed to create framebuffer for GamePad PiP");
+
+	VkDescriptorSetAllocateInfo allocInfo{};
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.descriptorPool = m_descriptorPool;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &m_swapchainDescriptorSetLayout;
+	if (vkAllocateDescriptorSets(m_logicalDevice, &allocInfo, &m_pipTarget.descriptorSet) != VK_SUCCESS)
+		UnrecoverableError("Failed to allocate descriptor set for GamePad PiP");
+
+	VkDescriptorImageInfo imageDescInfo{};
+	imageDescInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+	imageDescInfo.imageView = m_pipTarget.view;
+	imageDescInfo.sampler = m_pipSampler;
+
+	VkDescriptorBufferInfo uniformBufferInfo{};
+	uniformBufferInfo.buffer = m_uniformVarBuffer;
+	uniformBufferInfo.offset = 0;
+	uniformBufferInfo.range = sizeof(RendererOutputShader::OutputUniformVariables);
+
+	VkWriteDescriptorSet descriptorWrites[2]{};
+	descriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	descriptorWrites[0].dstSet = m_pipTarget.descriptorSet;
+	descriptorWrites[0].dstBinding = 0;
+	descriptorWrites[0].descriptorCount = 1;
+	descriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	descriptorWrites[0].pImageInfo = &imageDescInfo;
+	descriptorWrites[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	descriptorWrites[1].dstSet = m_pipTarget.descriptorSet;
+	descriptorWrites[1].dstBinding = 1;
+	descriptorWrites[1].descriptorCount = 1;
+	descriptorWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	descriptorWrites[1].pBufferInfo = &uniformBufferInfo;
+	vkUpdateDescriptorSets(m_logicalDevice, std::size(descriptorWrites), descriptorWrites, 0, nullptr);
+
+	m_pipTarget.width = width;
+	m_pipTarget.height = height;
+	return m_pipTarget;
+}
+
+void VulkanRenderer::UpdatePipFrame(LatteTextureView* texView)
+{
+	if (!texView || !texView->baseTexture)
+		return;
+	auto* copyShader = ActiveSettings::RenderUpsideDownEnabled() ? RendererOutputShader::s_copy_shader_ud : RendererOutputShader::s_copy_shader;
+	if (!copyShader)
+		return;
+
+	// Optional 30 Hz cadence when PiP is miniaturized & untouched for >2s; wakes to 60 Hz immediately on touch or resize
+	m_pipDrcFrameCount++;
+	const auto& winInfo = WindowSystem::GetWindowInfo();
+	const float pipW = winInfo.pip_w.load(std::memory_order_relaxed);
+	const uint64 lastTouchMs = winInfo.pip_last_touch_ms.load(std::memory_order_relaxed);
+	const uint64 nowMs = (uint64)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	if (pipW <= 0.36f && nowMs > lastTouchMs + 2000ULL && m_pipHasValidFrame && (m_pipDrcFrameCount & 1ULL) != 0)
+		return;
+
+	auto* texViewVk = static_cast<LatteTextureViewVk*>(texView);
+	static_cast<LatteTextureVk*>(texViewVk->baseTexture)->MarkUsedInCurrentCommandBuffer();
+	draw_endRenderPass();
+
+	const uint32 dstW = std::clamp<uint32>((uint32)texView->baseTexture->width, 1u, 854u);
+	const uint32 dstH = std::clamp<uint32>((uint32)texView->baseTexture->height, 1u, 480u);
+	OutputPassTarget& target = outputPass_getPipTarget(dstW, dstH);
+
+	VkMemoryBarrier memoryBarrier{};
+	memoryBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	VkPipelineStageFlags srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	VkPipelineStageFlags dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	memoryBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+	memoryBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+	vkCmdPipelineBarrier(m_state.currentCommandBuffer, srcStage, dstStage, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);
+
+	auto pipeline = backbufferBlit_createGraphicsPipeline(m_swapchainDescriptorSetLayout, false, copyShader, m_outputPassRenderPass);
+	auto descriptorSet = backbufferBlit_createDescriptorSet(m_swapchainDescriptorSetLayout, texViewVk, true);
+
+	auto uniforms = copyShader->FillUniformBlockBuffer(*texView, {(sint32)dstW, (sint32)dstH}, false);
+	uniforms.applySRGBEncoding = 0;
+	uniforms.targetGamma = 1.0f;
+	uniforms.displayGamma = 1.0f;
+	auto uniformOffset = uniformData_uploadUniformDataBufferGetOffset({(uint8*)&uniforms, sizeof(uniforms)});
+
+	VkRenderPassBeginInfo renderPassInfo{};
+	renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	renderPassInfo.renderPass = m_outputPassRenderPass;
+	renderPassInfo.framebuffer = target.framebuffer;
+	renderPassInfo.renderArea.offset = { 0, 0 };
+	renderPassInfo.renderArea.extent = { target.width, target.height };
+
+	VkViewport viewport{};
+	viewport.width = (float)target.width;
+	viewport.height = (float)target.height;
+	viewport.minDepth = 0.0f;
+	viewport.maxDepth = 1.0f;
+	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &viewport);
+
+	VkRect2D scissor{};
+	scissor.extent = { target.width, target.height };
+	vkCmdSetScissor(m_state.currentCommandBuffer, 0, 1, &scissor);
+
+	vkCmdBeginRenderPass(m_state.currentCommandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+	vkCmdBindPipeline(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+	m_state.currentPipeline = pipeline;
+	m_state.resetBoundDescriptorSets();
+	vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &descriptorSet, 1, &uniformOffset);
+	vkCmdDraw(m_state.currentCommandBuffer, 6, 1, 0, 0);
+	vkCmdEndRenderPass(m_state.currentCommandBuffer);
+
+	VkImageMemoryBarrier imageBarrier{};
+	imageBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	imageBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	imageBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+	imageBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+	imageBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+	imageBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	imageBarrier.image = target.image;
+	imageBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+	vkCmdPipelineBarrier(m_state.currentCommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &imageBarrier);
+
+	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &m_state.currentViewport);
+	vkCmdSetScissor(m_state.currentCommandBuffer, 0, 1, &m_state.currentScissorRect);
+	m_pipHasValidFrame = true;
+}
+
+VulkanRenderer::OutputPassTarget& VulkanRenderer::outputPass_getTarget(bool padView, uint32 width, uint32 height)
+{
+	constexpr VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT;
+	OutputPassTarget& target = m_outputPassTarget[padView ? 1 : 0];
+	if (target.image != VK_NULL_HANDLE && target.width == width && target.height == height)
+		return target;
+
+	outputPass_ensureRenderPass();
 
 	if (target.image != VK_NULL_HANDLE)
 	{

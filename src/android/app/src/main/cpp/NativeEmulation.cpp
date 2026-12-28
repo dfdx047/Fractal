@@ -286,6 +286,24 @@ Java_dev_dfd_fractal_nativeinterface_NativeEmulation_setPadScreenScaling([[maybe
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeEmulation_setPipOverlayRect([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jboolean enabled, jfloat x, jfloat y, jfloat w, jfloat h)
+{
+	auto& winInfo = WindowSystem::GetWindowInfo();
+	winInfo.pip_x.store(std::clamp(x, 0.0f, 0.96f), std::memory_order_relaxed);
+	winInfo.pip_y.store(std::clamp(y, 0.0f, 0.96f), std::memory_order_relaxed);
+	winInfo.pip_w.store(std::clamp(w, 0.05f, 1.0f), std::memory_order_relaxed);
+	winInfo.pip_h.store(std::clamp(h, 0.05f, 1.0f), std::memory_order_relaxed);
+	winInfo.pip_enabled.store(enabled, std::memory_order_relaxed);
+	if (!enabled)
+	{
+		auto& pipTouch = InputManager::instance().m_pip_touch;
+		std::unique_lock lock(pipTouch.m_mutex);
+		pipTouch.down = false;
+		pipTouch.down_toggle = false;
+	}
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeEmulation_initializeEmulation([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {
 	FilesystemAndroid::SetFilesystemCallbacks(std::make_shared<AndroidFilesystemCallbacks>());

@@ -9,8 +9,10 @@
 #include "config/ActiveSettings.h"
 #include "Cafe/OS/libs/padscore/padscore.h"
 #include "Cafe/GameProfile/GameProfile.h"
+#include "WindowSystem.h"
 
 #include <android/sensor.h>
+#include <chrono>
 
 namespace NativeInput
 {
@@ -704,5 +706,23 @@ Java_dev_dfd_fractal_nativeinterface_NativeInput_saveControllerTypeProfile(JNIEn
 	{
 		cemuLog_log(LogType::Force, "can't save controller type profile: {}", ex.what());
 		return false;
+	}
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeInput_onPadPipTouch([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jfloat normX, jfloat normY, jboolean isDown)
+{
+	auto& pipTouch = InputManager::instance().m_pip_touch;
+	{
+		std::unique_lock lock(pipTouch.m_mutex);
+		pipTouch.norm_pos = {std::clamp(normX, 0.0f, 1.0f), std::clamp(normY, 0.0f, 1.0f)};
+		pipTouch.down = isDown;
+		if (isDown)
+			pipTouch.down_toggle = true;
+	}
+	if (isDown)
+	{
+		const uint64 nowMs = (uint64)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		WindowSystem::GetWindowInfo().pip_last_touch_ms.store(nowMs, std::memory_order_relaxed);
 	}
 }

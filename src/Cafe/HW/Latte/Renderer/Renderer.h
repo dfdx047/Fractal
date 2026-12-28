@@ -82,6 +82,8 @@ public:
 	{
 		DrawBackbufferQuad(texView, firstShader, useLinearTexFilter, imageX, imageY, imageWidth, imageHeight, padView, clearBackground);
 	}
+	// Updates the cached GamePad PiP texture composited directly inside the TV output pass (single swapchain)
+	virtual void UpdatePipFrame(LatteTextureView* texView) {}
 	virtual bool BeginFrame(bool mainWindow) = 0;
 
 	// flush control

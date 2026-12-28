@@ -33,6 +33,14 @@ namespace WindowSystem
 		std::atomic_int32_t pad_size_percent = 100; // Android, GamePad screen: image size in percent of the screen
 		std::atomic_bool swap_screens = false; // Android: the pad window shows the TV image (and the main one the GamePad)
 
+		// Android single-swapchain GamePad PiP overlay (normalized [0..1] on the main TV canvas)
+		std::atomic_bool pip_enabled = false;
+		std::atomic<float> pip_x = 0.65f;
+		std::atomic<float> pip_y = 0.05f;
+		std::atomic<float> pip_w = 0.32f;
+		std::atomic<float> pip_h = 0.32f;
+		std::atomic<uint64> pip_last_touch_ms = 0;
+
 		std::atomic_bool pad_maximized = false;
 		std::atomic_int32_t restored_pad_x = -1, restored_pad_y = -1;
 		std::atomic_int32_t restored_pad_width = -1, restored_pad_height = -1;

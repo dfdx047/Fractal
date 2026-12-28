@@ -912,6 +912,16 @@ std::optional<glm::ivec2> InputManager::get_left_down_mouse_info(bool* is_pad)
 	return {};
 }
 
+std::optional<glm::vec2> InputManager::get_pip_touch_info()
+{
+	std::unique_lock lock(m_pip_touch.m_mutex);
+	if (std::exchange(m_pip_touch.down_toggle, false))
+		return m_pip_touch.norm_pos;
+	if (m_pip_touch.down)
+		return m_pip_touch.norm_pos;
+	return {};
+}
+
 std::optional<glm::ivec2> InputManager::get_right_down_mouse_info(bool* is_pad)
 {
 	if (is_pad)

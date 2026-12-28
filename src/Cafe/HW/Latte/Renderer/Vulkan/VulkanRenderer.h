@@ -294,6 +294,7 @@ public:
 
 	void DrawBackbufferQuad(LatteTextureView* texView, RendererOutputShader* shader, bool useLinearTexFilter, sint32 imageX, sint32 imageY, sint32 imageWidth, sint32 imageHeight, bool padView, bool clearBackground) override;
 	void DrawBackbufferQuadTwoPass(LatteTextureView* texView, RendererOutputShader* firstShader, RendererOutputShader* secondShader, bool useLinearTexFilter, sint32 imageX, sint32 imageY, sint32 imageWidth, sint32 imageHeight, bool padView, bool clearBackground) override;
+	void UpdatePipFrame(LatteTextureView* texView) override;
 	void CreateDescriptorPool();
 	VkDescriptorPool CreateDescriptorPoolObject();
 	// descriptor sets for drawcalls; adds a pool when the current ones are full (Adreno enforces the pool sizes)
@@ -712,9 +713,15 @@ private:
 		uint32 height = 0;
 	};
 	OutputPassTarget m_outputPassTarget[2]; // TV, pad
+	OutputPassTarget m_pipTarget{}; // single-swapchain GamePad PiP cache composited in TV output pass
 	VkRenderPass m_outputPassRenderPass = VK_NULL_HANDLE;
 	VkSampler m_outputPassSampler = VK_NULL_HANDLE;
+	VkSampler m_pipSampler = VK_NULL_HANDLE;
+	bool m_pipHasValidFrame = false;
+	uint64 m_pipDrcFrameCount = 0;
 	OutputPassTarget& outputPass_getTarget(bool padView, uint32 width, uint32 height);
+	OutputPassTarget& outputPass_getPipTarget(uint32 width, uint32 height);
+	void outputPass_ensureRenderPass();
 	void outputPass_destroyTarget(OutputPassTarget& target);
 	bool AcquireNextSwapchainImage(bool mainWindow);
 	void RecreateSwapchain(bool mainWindow, bool skipCreate = false);

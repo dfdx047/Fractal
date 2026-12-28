@@ -302,6 +302,16 @@ void VPADController::update_touch(VPADStatus_t& status)
 
 		m_last_touch_position = glm::ivec2{status.tpData.x, status.tpData.y};
 	}
+	else if (const auto pip_touch = instance.get_pip_touch_info())
+	{
+		const float nx = std::clamp(pip_touch->x, 0.0f, 1.0f);
+		const float ny = std::clamp(pip_touch->y, 0.0f, 1.0f);
+		status.tpData.touch = kTpTouchOn;
+		status.tpData.validity = kTpValid;
+		status.tpData.x = (uint16)(nx * 3883.0f + 92.0f);
+		status.tpData.y = (uint16)(4095.0f - ny * 3694.0f - 254.0f);
+		m_last_touch_position = glm::ivec2{status.tpData.x, status.tpData.y};
+	}
 	else if (const auto left_mouse = instance.get_left_down_mouse_info(&pad_view))
 	{
 		glm::ivec2 image_pos, image_size;

@@ -96,6 +96,10 @@ object NativeEmulation {
     @JvmStatic
     external fun setPadScreenScaling(scaling: Int, sizePercent: Int)
 
+    /** Single-swapchain GamePad PiP overlay rectangle in normalized [0..1] main-surface coordinates. */
+    @JvmStatic
+    external fun setPipOverlayRect(enabled: Boolean, x: Float, y: Float, width: Float, height: Float)
+
     @JvmStatic
     external fun supportsLoadingCustomDriver(): Boolean
 }

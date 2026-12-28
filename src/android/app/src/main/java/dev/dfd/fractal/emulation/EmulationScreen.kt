@@ -11,6 +11,8 @@ import dev.dfd.fractal.common.io.DiscKeysManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -666,7 +668,7 @@ fun EmulationScreen(
             inputMode = if (session != null && !editorTesting) InputMode.EDIT else InputMode.DEFAULT,
             controller = overlayController,
             palette = overlayPaletteFor(shownOverlaySettings),
-            passthroughToMainSurface = !sideMenuState.isPadVisible,
+            passthroughToMainSurface = !sideMenuState.isPadVisible || sideMenuState.isPadFloatingPip,
             onLegacyLayout = viewModel::migrateLegacyInputOverlayLayout,
             onShortcut = HotkeyManager::trigger,
             onInputMoved = { target, rect, portrait ->
@@ -674,6 +676,21 @@ fun EmulationScreen(
                 if (type != null) session?.update { it.setInputRect(type, target.styleKey, rect, portrait) }
             },
         )
+
+        // Lightweight single-swapchain GamePad PiP: Vulkan composites the DRC quad directly in the TV pass,
+        // while this overlay handles drag, resize, and GamePad touch coordinates (zero 2nd SurfaceView/swapchain)
+        val pipSecondDisplay = rememberSecondDisplay()
+        val showSingleSwapchainPip = sideMenuState.isPadVisible &&
+            sideMenuState.isPadFloatingPip &&
+            !(sideMenuState.isPadOnSecondScreen && pipSecondDisplay != null) &&
+            session == null &&
+            isEmulationInitialized &&
+            emulationError == null
+        if (showSingleSwapchainPip) {
+            GamePadPipOverlay(
+                initialSizePercent = sideMenuState.padSizePercent,
+            )
+        }
 
         // above the on-screen controls, taking only the touches on itself; out of the way while they are edited
         if (sideMenuState.isSimulatedGyroEnabled && session == null && isEmulationInitialized && emulationError == null) {
@@ -879,7 +896,6 @@ private fun EmulationSurfaces(
     }
 
     val padInSplit = isPadVisible && !sideMenuState.isPadFloatingPip
-    val padInPip = isPadVisible && sideMenuState.isPadFloatingPip
 
     @Composable
     fun MainSurface(modifier: Modifier) {
@@ -914,61 +930,146 @@ private fun EmulationSurfaces(
         }
     }
 
+    // MainSurface stays permanently mounted in LinearLayout so toggling PiP NEVER destroys the TV swapchain!
+    LinearLayout(isVertical) { itemModifier ->
+        SurfacesInOrder(itemModifier)
+    }
+}
+
+@Composable
+private fun GamePadPipOverlay(
+    initialSizePercent: Int,
+) {
+    DisposableEffect(Unit) {
+        onDispose {
+            NativeEmulation.setPipOverlayRect(false, 0f, 0f, 0f, 0f)
+            NativeInput.onPadPipTouch(0f, 0f, false)
+        }
+    }
+
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        // MainSurface stays permanently mounted in LinearLayout so toggling PiP NEVER destroys the TV swapchain!
-        LinearLayout(isVertical) { itemModifier ->
-            SurfacesInOrder(itemModifier)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val maxW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val maxH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val minPipW = with(density) { 168.dp.toPx() }.coerceAtMost(maxW * 0.45f)
+        val maxPipW = (maxW * 0.58f).coerceAtLeast(minPipW)
+        val barH = with(density) { 24.dp.toPx() }
+        val defaultW = (maxW * (initialSizePercent / 200f).coerceIn(0.22f, 0.48f)).coerceIn(minPipW, maxPipW)
+
+        var pipW by remember(maxW, initialSizePercent) { androidx.compose.runtime.mutableFloatStateOf(defaultW) }
+        val pipH = (pipW * 9f / 16f).coerceAtMost((maxH - barH - 16f).coerceAtLeast(80f))
+        var offX by remember(maxW) { androidx.compose.runtime.mutableFloatStateOf((maxW - pipW - 20f).coerceAtLeast(8f)) }
+        var offY by remember(maxH) { androidx.compose.runtime.mutableFloatStateOf(with(density) { 44.dp.toPx() }) }
+
+        // Clamp position if screen rotated or resized
+        val clampedX = offX.coerceIn(4f, (maxW - pipW - 4f).coerceAtLeast(4f))
+        val clampedY = offY.coerceIn(4f, (maxH - pipH - barH - 4f).coerceAtLeast(4f))
+
+        LaunchedEffect(clampedX, clampedY, pipW, pipH, maxW, maxH, barH) {
+            val contentY = clampedY + barH
+            NativeEmulation.setPipOverlayRect(
+                true,
+                (clampedX / maxW).coerceIn(0f, 0.96f),
+                (contentY / maxH).coerceIn(0f, 0.96f),
+                (pipW / maxW).coerceIn(0.05f, 1f),
+                (pipH / maxH).coerceIn(0.05f, 1f),
+            )
         }
 
-        if (padInPip) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val maxW = with(density) { maxWidth.toPx() }
-            val maxH = with(density) { maxHeight.toPx() }
-            val frac = (sideMenuState.padSizePercent / 200f).coerceIn(0.22f, 0.48f)
-            val pipW = (maxW * frac).coerceAtLeast(with(density) { 180.dp.toPx() })
-            val pipH = (pipW * 9f / 16f).coerceAtMost(maxH * 0.60f)
-            val barH = with(density) { 26.dp.toPx() }
-            var offX by remember(maxW) { androidx.compose.runtime.mutableFloatStateOf((maxW - pipW - 20f).coerceAtLeast(8f)) }
-            var offY by remember(maxH) { androidx.compose.runtime.mutableFloatStateOf(with(density) { 44.dp.toPx() }) }
-
-            Column(
+        Column(
+            modifier = Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(clampedX.toInt(), clampedY.toInt()) }
+                .size(
+                    width = with(density) { pipW.toDp() },
+                    height = with(density) { (pipH + barH).toDp() },
+                )
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.5.dp, FractalTheme.colors.accent.copy(alpha = 0.78f), RoundedCornerShape(10.dp)),
+        ) {
+            Row(
                 modifier = Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(offX.toInt(), offY.toInt()) }
-                    .size(
-                        width = with(density) { pipW.toDp() },
-                        height = with(density) { (pipH + barH).toDp() },
-                    )
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.85f))
-                    .border(1.5.dp, FractalTheme.colors.accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .background(FractalTheme.colors.surfaceHigh.copy(alpha = 0.88f))
+                    .pointerInput(maxW, maxH, pipW, pipH) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            offX = (offX + drag.x).coerceIn(4f, (maxW - pipW - 4f).coerceAtLeast(4f))
+                            offY = (offY + drag.y).coerceIn(4f, (maxH - pipH - barH - 4f).coerceAtLeast(4f))
+                        }
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp)
-                        .background(FractalTheme.colors.surfaceHigh.copy(alpha = 0.92f))
-                        .pointerInput(maxW, maxH, pipW, pipH) {
-                            detectDragGestures { change, drag ->
-                                change.consume()
-                                offX = (offX + drag.x).coerceIn(4f, (maxW - pipW - 4f).coerceAtLeast(4f))
-                                offY = (offY + drag.y).coerceIn(4f, (maxH - pipH - barH - 4f).coerceAtLeast(4f))
+                Text(
+                    tr("GamePad PiP · drag"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FractalTheme.colors.accent,
+                    maxLines = 1,
+                )
+                Text(
+                    "${(pipW / maxW * 100f).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FractalTheme.colors.text.copy(alpha = 0.7f),
+                    maxLines = 1,
+                )
+            }
+            // Transparent content window: Vulkan composites the DRC texture directly underneath on the TV swapchain!
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(pipW, pipH) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val h = size.height.toFloat().coerceAtLeast(1f)
+                            NativeInput.onPadPipTouch(
+                                (down.position.x / w).coerceIn(0f, 1f),
+                                (down.position.y / h).coerceIn(0f, 1f),
+                                true,
+                            )
+                            down.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.pressed) {
+                                    NativeInput.onPadPipTouch(
+                                        (change.position.x / w).coerceIn(0f, 1f),
+                                        (change.position.y / h).coerceIn(0f, 1f),
+                                        true,
+                                    )
+                                    change.consume()
+                                } else {
+                                    NativeInput.onPadPipTouch(
+                                        (change.position.x / w).coerceIn(0f, 1f),
+                                        (change.position.y / h).coerceIn(0f, 1f),
+                                        false,
+                                    )
+                                    change.consume()
+                                    break
+                                }
                             }
                         }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        tr("GamePad PiP · drag"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FractalTheme.colors.accent,
-                        maxLines = 1,
-                    )
-                }
-                EmulationSurface(
-                    modifier = Modifier.fillMaxSize(),
-                    isTV = false,
-                    holderCallback = padHolderCallback,
-                    overlayAboveMainSurface = true,
+                    },
+            ) {
+                // Bottom-right resize handle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(24.dp)
+                        .background(
+                            FractalTheme.colors.accent.copy(alpha = 0.45f),
+                            RoundedCornerShape(topStart = 8.dp),
+                        )
+                        .pointerInput(maxW, maxH, minPipW, maxPipW) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                val nextW = (pipW + drag.x).coerceIn(minPipW, maxPipW)
+                                pipW = nextW
+                                offX = offX.coerceIn(4f, (maxW - nextW - 4f).coerceAtLeast(4f))
+                            }
+                        },
                 )
             }
         }
