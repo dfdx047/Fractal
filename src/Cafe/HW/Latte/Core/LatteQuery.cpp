@@ -237,6 +237,18 @@ void LatteQuery_CancelActiveGPU7Queries()
 	cemu_assert_debug(_currentlyActiveRendererQuery == nullptr);
 }
 
+bool LatteQuery_HasActiveQuery()
+{
+	if (_currentlyActiveRendererQuery != nullptr)
+		return true;
+	for (const auto* q : list_activeGX2Queries2)
+	{
+		if (q && !q->queryEnded)
+			return true;
+	}
+	return false;
+}
+
 void LatteQuery_Init()
 {
 }

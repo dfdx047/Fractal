@@ -18,6 +18,11 @@ val ZeroFgModeChoices = listOf(
     NativeFrameGen.ZeroFgMode.ZERO,
     NativeFrameGen.ZeroFgMode.ZERO_LIGHT,
 )
+val ZeroFgBackendChoices = listOf(
+    NativeFrameGen.ZeroFgBackend.AUTO,
+    NativeFrameGen.ZeroFgBackend.COMPAT,
+    NativeFrameGen.ZeroFgBackend.LITE,
+)
 val ZeroFgMaxHeightChoices = listOf(720, 0)
 val FrameGenMultiplierChoices = listOf(2, 3, 4)
 val FrameGenTargetRateChoices = listOf(0, 60, 90, 120)
@@ -47,6 +52,13 @@ fun zeroFgModeToString(mode: Int) = when (mode) {
     NativeFrameGen.ZeroFgMode.ZERO -> tr("Zero (Quality)")
     NativeFrameGen.ZeroFgMode.ZERO_LIGHT -> tr("Zero Light (Balanced)")
     else -> tr("ReallyZero (Fast)")
+}
+
+fun zeroFgBackendToString(backend: Int) = when (backend) {
+    NativeFrameGen.ZeroFgBackend.AUTO -> tr("Auto (Recommended)")
+    NativeFrameGen.ZeroFgBackend.COMPAT -> tr("Compat (Vulkan 1.3)")
+    NativeFrameGen.ZeroFgBackend.LITE -> tr("Lite (Vulkan 1.1)")
+    else -> tr("Auto (Recommended)")
 }
 
 fun zeroFgMaxHeightToString(maxHeight: Int) =

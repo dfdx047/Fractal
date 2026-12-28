@@ -168,6 +168,18 @@ object NativeSettings {
     @JvmStatic
     external fun setMixPadAudioToTv(enabled: Boolean)
 
+    object MixPadAudioMode {
+        const val OFF: Int = 0
+        const val AUTO: Int = 1
+        const val FORCE: Int = 2
+    }
+
+    @JvmStatic
+    external fun getMixPadAudioToTvMode(): Int
+
+    @JvmStatic
+    external fun setMixPadAudioToTvMode(mode: Int)
+
     object AudioChannels {
         const val MONO: Int = 0
         const val STEREO: Int = 1

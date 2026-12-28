@@ -12,6 +12,7 @@
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "Cafe/OS/libs/snd_core/ax_internal.h"
 #include "config/ActiveSettings.h"
 
 #include <zstd.h>
@@ -598,6 +599,8 @@ namespace
 
 		const bool memOk = RestoreGuestMemorySparse(memRaw);
 		const bool stateOk = memOk && DeserializeStateBlob(stateBlob);
+		if (stateOk)
+			snd_core::SaveState_OnPostLoad();
 		if (stateOk && coreinit::SaveState_IsMenuPaused())
 			coreinit::SaveState_AdjustMenuPauseSuspend(+1);
 

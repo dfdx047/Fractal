@@ -440,6 +440,7 @@ struct CemuConfig
 		ConfigValue<bool> enabled{ false };
 		ConfigValue<sint32> engine{ 0 }; // 0 = ZeroFG v1.3.0 (built-in), 1 = Lossless Scaling (DLL)
 		ConfigValue<sint32> zerofg_mode{ 1 }; // 1 = ReallyZero (fast), 2 = Zero (quality), 3 = Zero Light
+		ConfigValue<sint32> zerofg_backend{ 0 }; // 0 = Auto, 1 = Compat, 2 = Lite (Vulkan 1.1)
 		ConfigValue<sint32> zerofg_max_height{ 720 }; // 720 = optimal mobile GPU/quality, 0 = native
 		ConfigValue<sint32> multiplier{ 2 }; // 2x - 4x
 		ConfigValue<sint32> target_rate{ 0 }; // 0 = fixed multiplier, otherwise adapt the multiplier to reach this rate
@@ -481,7 +482,7 @@ struct CemuConfig
 	sint32 audio_delay = 2;
 	AudioChannels tv_channels = kStereo, pad_channels = kStereo, input_channels = kMono;
 	sint32 tv_volume = 50, pad_volume = 0, input_volume = 50, portal_volume = 50;
-	ConfigValue<bool> mix_pad_audio_to_tv{ true };
+	ConfigValue<sint32> mix_pad_audio_to_tv{ 1 }; // 0 = Off, 1 = Auto (Smart residual), 2 = Force
 	std::wstring tv_device{ L"default" }, pad_device, input_device, portal_device;
 
 	// account

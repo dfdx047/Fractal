@@ -678,10 +678,12 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 	}
 
 	const auto preset = FrameGenSettings::ZeroFgMode();
+	const auto backend = FrameGenSettings::ZeroFgBackendMode();
 	const bool needRebuild = !m_zfgAllocated ||
 		m_zfgWorkExtent.width != workExtent.width ||
 		m_zfgWorkExtent.height != workExtent.height ||
-		m_zfgBuiltPreset != preset;
+		m_zfgBuiltPreset != preset ||
+		m_zfgBuiltBackend != backend;
 
 	if (!needRebuild)
 		return true;
@@ -689,7 +691,8 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 	ReleaseZeroFg();
 
 	const VkImageUsageFlags histUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	const bool canUseFullZeroFg = (m_zfgCaps.effectiveApiVersion >= VK_API_VERSION_1_3) && m_zfgCaps.synchronization2 && vkGetInstanceProcAddr;
+	const bool forceLite = (backend == FrameGenSettings::ZeroFgBackend::Lite);
+	const bool canUseFullZeroFg = !forceLite && (m_zfgCaps.effectiveApiVersion >= VK_API_VERSION_1_3) && m_zfgCaps.synchronization2 && vkGetInstanceProcAddr;
 	const VkImageUsageFlags outUsage = histUsage | (canUseFullZeroFg ? VK_IMAGE_USAGE_STORAGE_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 
 	for (auto& t : m_zfgHist)
@@ -722,8 +725,9 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 		ci.mode = (preset == FrameGenSettings::ZeroFgPreset::ReallyZero) ? zerofg::Mode::kReallyZero : zerofg::Mode::kZero;
 		if (preset == FrameGenSettings::ZeroFgPreset::ZeroLight)
 			ci.zero_options |= zerofg::ZeroOption::kZeroLight;
-		// X360-0471: Compat backend on Mali (0x13B5) and non-Turnip Qualcomm; Auto on Turnip
-		const bool useCompat = m_zfgCaps.isMali || (m_zfgCaps.vendorId == 0x5143u && !m_zfgCaps.isTurnip);
+		// X360-0471: Compat backend on Mali (0x13B5) and non-Turnip Qualcomm; Auto on Turnip; user can force Compat
+		const bool useCompat = (backend == FrameGenSettings::ZeroFgBackend::Compat) ||
+			m_zfgCaps.isMali || (m_zfgCaps.vendorId == 0x5143u && !m_zfgCaps.isTurnip);
 		ci.backend = useCompat ? zerofg::Backend::kCompat : zerofg::Backend::kAuto;
 		ci.frame_context_count = kZfgOutCount;
 		ci.capabilities.effective_api_version = m_zfgCaps.effectiveApiVersion;
@@ -752,6 +756,7 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 				m_zfgAllocated = true;
 				m_zfgWorkExtent = workExtent;
 				m_zfgBuiltPreset = preset;
+				m_zfgBuiltBackend = backend;
 				cemuLog_log(LogType::Force, "ZeroFG v1.3.0: active at {}x{} (preset {}, backend {}, subgroup {})",
 					workExtent.width, workExtent.height, static_cast<int>(preset), useCompat ? "compat" : "auto", m_zfgCaps.subgroupSize);
 				return true;
@@ -806,8 +811,9 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 	m_zfgAllocated = true;
 	m_zfgWorkExtent = workExtent;
 	m_zfgBuiltPreset = preset;
-	cemuLog_log(LogType::Force, "ZeroFG v1.3 Lite (Vulkan 1.1 graphics fallback): active at {}x{} (preset {})",
-		workExtent.width, workExtent.height, static_cast<int>(preset));
+	m_zfgBuiltBackend = backend;
+	cemuLog_log(LogType::Force, "ZeroFG v1.3 Lite (Vulkan 1.1 graphics fallback): active at {}x{} (preset {}, requested_backend {})",
+		workExtent.width, workExtent.height, static_cast<int>(preset), static_cast<int>(backend));
 	return true;
 }
 
@@ -907,10 +913,11 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 	if (prev.image == VK_NULL_HANDLE || curr.image == VK_NULL_HANDLE || out.image == VK_NULL_HANDLE)
 		return;
 	static uint64 s_genLogCounter = 0;
-	if (++s_genLogCounter == 15)
+	++s_genLogCounter;
+	if (s_genLogCounter == 15 || (s_genLogCounter % 180) == 0)
 	{
-		cemuLog_log(LogType::Force, "ZeroFG v1.3.0: presenting generated frames ({}x{}, mult {}x, presented {:.1f} FPS, lite {})",
-			out.extent.width, out.extent.height, m_lastGenerations + 1, GetPresentedFps(), m_zfgUsingLiteFallback);
+		cemuLog_log(LogType::Force, "ZeroFG v1.3.0: presenting generated frames ({}x{}, mult {}x, presented {:.1f} FPS, lite {}, displayHz {:.0f})",
+			out.extent.width, out.extent.height, m_lastGenerations + 1, GetPresentedFps(), m_zfgUsingLiteFallback, FrameGenSettings::DisplayRefreshRate());
 	}
 
 	if (!m_zfgUsingLiteFallback && m_zfgInterp)
@@ -1080,6 +1087,7 @@ void FrameGenVk::Release()
 	ReleaseZeroFg();
 	ReleaseLsfg();
 	m_pacer.Reset();
+	s_presentedFps.store(0.0f, std::memory_order_relaxed);
 	if (!m_lsfgUnavailable && !m_zfgUnavailable)
 		SetRuntimeStatus(FrameGenRuntimeStatus::Inactive, false);
 }

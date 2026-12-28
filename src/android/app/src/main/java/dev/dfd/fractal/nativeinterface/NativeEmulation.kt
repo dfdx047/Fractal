@@ -82,6 +82,10 @@ object NativeEmulation {
     @JvmStatic
     external fun resumeTitle()
 
+    /** Reloads keys.txt from user data immediately and returns the number of loaded 128-bit keys. */
+    @JvmStatic
+    external fun reloadDiscKeys(): Int
+
     @JvmStatic
     external fun initializeSystems()
 

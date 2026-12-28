@@ -166,6 +166,7 @@ void LatteQuery_UpdateFinishedQueriesForceFinishAll();
 bool LatteQuery_HasPendingGX2Queries();
 std::string LatteQuery_DebugState();
 void LatteQuery_CancelActiveGPU7Queries();
+bool LatteQuery_HasActiveQuery();
 
 // streamout
 

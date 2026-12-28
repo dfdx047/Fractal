@@ -24,13 +24,23 @@ namespace FrameGenSettings
 		ZeroLight = 3,  // Lighter layered engine (40% faster than full Zero)
 	};
 
+	enum class ZeroFgBackend : sint32
+	{
+		Auto = 0,   // Smart per-GPU default (Compat on Mali / stock Adreno, Auto on Turnip, Lite on Vulkan 1.1)
+		Compat = 1, // Force ZeroFG v1.3.0 Compat backend (when Vulkan 1.3 + sync2 available)
+		Lite = 2,   // Force Vulkan 1.1 Lite fullscreen graphics pass (lowest GPU overhead, universal)
+	};
+
 	bool IsEnabled();
 	Engine ActiveEngine();
 	ZeroFgPreset ZeroFgMode();
+	ZeroFgBackend ZeroFgBackendMode();
 	sint32 ZeroFgMaxHeight();
 	uint32 Multiplier();
 	uint32 TargetRate(); // 0 = fixed multiplier
 	sint32 FlowScalePercentage(); // 0 = auto
+	void SetDisplayRefreshRate(float hz);
+	float DisplayRefreshRate();
 	size_t Generations();
 	size_t MaxGenerations();
 }

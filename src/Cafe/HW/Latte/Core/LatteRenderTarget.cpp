@@ -732,13 +732,19 @@ void LatteRenderTarget_itHLESwapScanBuffer()
 	s_prevFrameEnd = std::chrono::steady_clock::now();
 
 	// DRS end-of-frame evaluation (clean frame boundary, zero mid-frame reallocation)
+	// Skip DRS evaluation on frames whose 3D draws were skipped by SmartFramePacer 1:2 render-skip
+	// so 0-draw frames don't bias smoothed GPU time downward.
 	const uint32 guestSwapInterval = LatteGPUState.sharedArea ? LatteGPUState.sharedArea->swapInterval : 1u;
-	const bool drsChanged = LatteDRS::EndOfFrameUpdate(guestSwapInterval, Latte::SmartFramePacer_IsLocked());
-	if (drsChanged || (LatteDRS::IsEnabled() && LatteDRS::ConsumePendingResync()))
+	if (!Latte::SmartFramePacer_ShouldSkipRenderFrame())
 	{
-		if (auto* vkr = VulkanRenderer::GetInstance())
-			vkr->ApplyDrsScale(LatteDRS::GetCurrentScalePercent());
+		const bool drsChanged = LatteDRS::EndOfFrameUpdate(guestSwapInterval, Latte::SmartFramePacer_IsLocked());
+		if (drsChanged || (LatteDRS::IsEnabled() && LatteDRS::ConsumePendingResync()))
+		{
+			if (auto* vkr = VulkanRenderer::GetInstance())
+				vkr->ApplyDrsScale(LatteDRS::GetCurrentScalePercent());
+		}
 	}
+	Latte::SmartFramePacer_OnFrameSwap(guestSwapInterval);
 
 	// Dynamic Prime-core battery saver pacing (e.g. Snapdragon 8 Elite on Odin 3):
 	// When save_battery is enabled and SmartFramePacer is active, keep threads off Prime cores while

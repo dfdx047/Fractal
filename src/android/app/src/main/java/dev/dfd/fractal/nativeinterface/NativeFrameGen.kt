@@ -30,6 +30,12 @@ object NativeFrameGen {
         const val ZERO_LIGHT: Int = 3
     }
 
+    object ZeroFgBackend {
+        const val AUTO: Int = 0
+        const val COMPAT: Int = 1
+        const val LITE: Int = 2
+    }
+
     const val FLOW_SCALE_AUTO: Int = 0
 
     @JvmStatic
@@ -49,6 +55,15 @@ object NativeFrameGen {
 
     @JvmStatic
     external fun setZeroFgMaxHeight(maxHeight: Int)
+
+    @JvmStatic
+    external fun getZeroFgBackend(): Int
+
+    @JvmStatic
+    external fun setZeroFgBackend(backend: Int)
+
+    @JvmStatic
+    external fun setDisplayRefreshRate(hz: Float)
 
     @JvmStatic
     external fun getPresentedFps(): Float

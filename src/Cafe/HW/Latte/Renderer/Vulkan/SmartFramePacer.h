@@ -204,6 +204,9 @@ private:
 // Global pacer bridge used by LatteRenderTarget / VulkanRenderer / HUD / JNI
 SmartFramePacerMode SmartFramePacer_GetEffectiveMode();
 bool SmartFramePacer_EvaluateTVSwap();
+void SmartFramePacer_OnFrameSwap(uint32_t guestSwapInterval);
+bool SmartFramePacer_ShouldSkipRenderFrame();
+bool SmartFramePacer_IsRenderSkipActive();
 void SmartFramePacer_Reset();
 uint64_t SmartFramePacer_GetActiveTargetPeriodNs();
 bool SmartFramePacer_IsLocked();

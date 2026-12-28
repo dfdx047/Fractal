@@ -156,6 +156,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 		frame_gen.enabled = frame_gen_node.get("Enabled", false);
 		frame_gen.engine = std::clamp(frame_gen_node.get("Engine", 0), 0, 1);
 		frame_gen.zerofg_mode = std::clamp(frame_gen_node.get("ZeroFGMode", 1), 1, 3);
+		frame_gen.zerofg_backend = std::clamp(frame_gen_node.get("ZeroFGBackend", 0), 0, 2);
 		frame_gen.zerofg_max_height = std::max(0, frame_gen_node.get("ZeroFGMaxHeight", 720));
 		frame_gen.multiplier = frame_gen_node.get("Multiplier", 2);
 		frame_gen.target_rate = frame_gen_node.get("TargetRate", 0);
@@ -217,7 +218,15 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	input_channels = audio.get("InputChannels", kMono);
 	tv_volume = audio.get("TVVolume", 20);
 	pad_volume = audio.get("PadVolume", 0);
-	mix_pad_audio_to_tv = audio.get("MixPadAudioToTV", true);
+	{
+		const std::string mixStr = audio.get("MixPadAudioToTV", "1");
+		if (mixStr == "false" || mixStr == "0")
+			mix_pad_audio_to_tv = 0;
+		else if (mixStr == "2")
+			mix_pad_audio_to_tv = 2;
+		else
+			mix_pad_audio_to_tv = 1; // backward compatible: "true" or "1" -> Auto (Smart)
+	}
 	input_volume = audio.get("InputVolume", 20);
 	portal_volume = audio.get("PortalVolume", 20);
 
@@ -395,6 +404,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	frame_gen_node.set("Enabled", frame_gen.enabled.GetValue());
 	frame_gen_node.set("Engine", frame_gen.engine.GetValue());
 	frame_gen_node.set("ZeroFGMode", frame_gen.zerofg_mode.GetValue());
+	frame_gen_node.set("ZeroFGBackend", frame_gen.zerofg_backend.GetValue());
 	frame_gen_node.set("ZeroFGMaxHeight", frame_gen.zerofg_max_height.GetValue());
 	frame_gen_node.set("Multiplier", frame_gen.multiplier.GetValue());
 	frame_gen_node.set("TargetRate", frame_gen.target_rate.GetValue());

@@ -6,6 +6,9 @@
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "config/ActiveSettings.h"
 
+#include <cmath>
+#include <chrono>
+
 namespace snd_core
 {
 	uint32 numProcessedFrames = 0;
@@ -155,9 +158,33 @@ namespace snd_core
 	sint32 tempAudioBlockCounter = 0;
 
 	// Mix GamePad (DRC) audio into TV output when separate pad audio is disabled (fixes #36 Star Fox Zero radio voices)
+	// Mode 0 = Off, 1 = Auto (Smart orthogonal residual extraction: zero distortion on mirrored games like SM3DW), 2 = Force
 	sint16 s_mixedDrcBlock[AX_SAMPLES_MAX * 6 * AX_FRAMES_PER_GROUP] = {};
 	uint32 s_mixedDrcChannels = 2;
 	std::atomic<bool> s_hasMixedDrcBlock{false};
+	float s_smartDrcGain = 0.0f;
+
+	inline sint32 GetEffectiveMixPadMode()
+	{
+		static const sint64 s_tunable = PerfLog::Tunable("mix_pad_audio_to_tv", -1);
+		if (s_tunable >= 0 && s_tunable <= 2)
+			return static_cast<sint32>(s_tunable);
+		return std::clamp<sint32>(GetConfig().mix_pad_audio_to_tv.GetValue(), 0, 2);
+	}
+
+	inline sint16 SoftLimitS16(float x, uint32& clipCounter)
+	{
+		constexpr float kKnee = 28000.0f;
+		constexpr float kHeadroom = 4767.0f; // 32767 - 28000
+		const float ax = std::fabs(x);
+		if (ax <= kKnee)
+			return static_cast<sint16>(std::lrintf(x));
+		if (ax > 32767.0f)
+			++clipCounter;
+		const float shaped = kKnee + kHeadroom * std::tanh((ax - kKnee) / kHeadroom);
+		const sint32 v = static_cast<sint32>(std::lrintf(x < 0.0f ? -shaped : shaped));
+		return static_cast<sint16>(std::clamp<sint32>(v, -32768, 32767));
+	}
 
 
 	sint16 __buf_AXDRCDMABuffers_0[AX_SAMPLES_MAX * 6];
@@ -167,6 +194,29 @@ namespace snd_core
 
 	sint16 tempDRCChannelData[AX_SAMPLES_MAX * 6 * AX_FRAMES_PER_GROUP] = {};
 	sint32 tempDRCAudioBlockCounter = 0;
+
+	void SaveState_OnPostLoad()
+	{
+		std::unique_lock lock(g_audioMutex);
+		std::memset(tempTVChannelData, 0, sizeof(tempTVChannelData));
+		std::memset(tempDRCChannelData, 0, sizeof(tempDRCChannelData));
+		std::memset(s_mixedDrcBlock, 0, sizeof(s_mixedDrcBlock));
+		std::memset(__buf_AXTVDMABuffers_0, 0, sizeof(__buf_AXTVDMABuffers_0));
+		std::memset(__buf_AXTVDMABuffers_1, 0, sizeof(__buf_AXTVDMABuffers_1));
+		std::memset(__buf_AXTVDMABuffers_2, 0, sizeof(__buf_AXTVDMABuffers_2));
+		std::memset(__buf_AXDRCDMABuffers_0, 0, sizeof(__buf_AXDRCDMABuffers_0));
+		std::memset(__buf_AXDRCDMABuffers_1, 0, sizeof(__buf_AXDRCDMABuffers_1));
+		std::memset(__buf_AXDRCDMABuffers_2, 0, sizeof(__buf_AXDRCDMABuffers_2));
+		tempAudioBlockCounter = 0;
+		tempDRCAudioBlockCounter = 0;
+		s_hasMixedDrcBlock.store(false, std::memory_order_release);
+		s_smartDrcGain = 0.0f;
+		if (g_tvAudio)
+			g_tvAudio->Flush();
+		if (g_padAudio)
+			g_padAudio->Flush();
+		cemuLog_log(LogType::Force, "Audio: flushed DMA staging & Cubeb buffers post-LoadState");
+	}
 
 	void AIInitDMA(sint16* sampleData, sint32 size)
 	{
@@ -179,9 +229,16 @@ namespace snd_core
 
 		std::shared_lock lock(g_audioMutex);
 
-		const uint32 channels = g_tvAudio ? g_tvAudio->GetChannels() : AX_TV_CHANNEL_COUNT;
-		sint16* outputChannel = tempTVChannelData + AX_SAMPLES_PER_3MS_48KHZ * tempAudioBlockCounter * channels;
-		for (sint32 i = 0; i < sampleCount; ++i)
+		const uint32 actualChannels = (AX_SAMPLES_PER_3MS_48KHZ > 0 && sampleCount >= AX_SAMPLES_PER_3MS_48KHZ)
+			? static_cast<uint32>(sampleCount / AX_SAMPLES_PER_3MS_48KHZ)
+			: AX_TV_CHANNEL_COUNT;
+		const uint32 channels = g_tvAudio ? static_cast<uint32>(g_tvAudio->GetChannels()) : actualChannels;
+		if (tempAudioBlockCounter < 0 || tempAudioBlockCounter >= AX_FRAMES_PER_GROUP)
+			tempAudioBlockCounter = 0;
+		const size_t tvWriteOffset = static_cast<size_t>(AX_SAMPLES_PER_3MS_48KHZ) * tempAudioBlockCounter * channels;
+		sint16* outputChannel = tempTVChannelData + tvWriteOffset;
+		const sint32 safeCount = static_cast<sint32>(std::min<size_t>(sampleCount, std::size(tempTVChannelData) - tvWriteOffset));
+		for (sint32 i = 0; i < safeCount; ++i)
 		{
 			outputChannel[i] = _swapEndianS16(sampleData[i]);
 		}
@@ -219,32 +276,151 @@ namespace snd_core
 		{
 			if (g_tvAudio)
 			{
-				if (!g_padAudio && GetConfig().mix_pad_audio_to_tv.GetValue() &&
+				const sint32 mixMode = GetEffectiveMixPadMode();
+				static uint32 s_diagBlocks = 0;
+				static uint32 s_diagClipped = 0;
+				static sint32 s_diagPeak = 0;
+				static auto s_diagWindowStart = std::chrono::steady_clock::now();
+
+				if (!g_padAudio && mixMode != 0 &&
 					s_hasMixedDrcBlock.exchange(false, std::memory_order_acquire))
 				{
 					const uint32 totalFrames = AX_SAMPLES_PER_3MS_48KHZ * AX_FRAMES_PER_GROUP;
-					const uint32 drcCh = s_mixedDrcChannels;
-					if (channels == 1)
+					const uint32 drcCh = std::max<uint32>(1u, s_mixedDrcChannels);
+
+					if (mixMode == 1)
 					{
+						// Smart Auto mode: project DRC onto TV per channel (alpha * TV) and extract the orthogonal
+						// residual (DRC - alpha * TV). Games that mirror TV audio to the GamePad (e.g. SM3DW) have
+						// near-zero residual -> gain ramps smoothly to 0.0 -> 100% untouched bit-exact TV PCM.
+						// Games with exclusive GamePad speaker audio (e.g. Star Fox Zero radio) have strong residual
+						// -> gain ramps smoothly to 1.0 -> clean residual mixed through soft-knee limiter.
+						double dotTT_L = 0.0, dotDT_L = 0.0, dotDD_L = 0.0;
+						double dotTT_R = 0.0, dotDT_R = 0.0, dotDD_R = 0.0;
 						for (uint32 f = 0; f < totalFrames; ++f)
 						{
-							const sint32 drcL = s_mixedDrcBlock[f * drcCh];
-							const sint32 drcR = (drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL;
-							const sint32 mixed = static_cast<sint32>(tempTVChannelData[f]) + ((drcL + drcR) / 2);
-							tempTVChannelData[f] = static_cast<sint16>(std::clamp<sint32>(mixed, -32768, 32767));
+							const double dL = static_cast<double>(s_mixedDrcBlock[f * drcCh]);
+							const double dR = static_cast<double>((drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : s_mixedDrcBlock[f * drcCh]);
+							const double tL = static_cast<double>(tempTVChannelData[f * channels]);
+							const double tR = static_cast<double>((channels >= 2) ? tempTVChannelData[f * channels + 1] : tempTVChannelData[f * channels]);
+							dotTT_L += tL * tL;
+							dotDT_L += dL * tL;
+							dotDD_L += dL * dL;
+							dotTT_R += tR * tR;
+							dotDT_R += dR * tR;
+							dotDD_R += dR * dR;
 						}
-					}
-					else if (channels >= 2)
-					{
+						const float alphaL = (dotTT_L > 1.0e5) ? std::clamp(static_cast<float>(dotDT_L / dotTT_L), 0.0f, 1.35f) : 0.0f;
+						const float alphaR = (dotTT_R > 1.0e5) ? std::clamp(static_cast<float>(dotDT_R / dotTT_R), 0.0f, 1.35f) : 0.0f;
+
+						double eResL = 0.0, eResR = 0.0;
 						for (uint32 f = 0; f < totalFrames; ++f)
 						{
-							const sint32 drcL = s_mixedDrcBlock[f * drcCh];
-							const sint32 drcR = (drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL;
-							const uint32 tvIdx = f * channels;
-							tempTVChannelData[tvIdx] = static_cast<sint16>(std::clamp<sint32>(static_cast<sint32>(tempTVChannelData[tvIdx]) + drcL, -32768, 32767));
-							tempTVChannelData[tvIdx + 1] = static_cast<sint16>(std::clamp<sint32>(static_cast<sint32>(tempTVChannelData[tvIdx + 1]) + drcR, -32768, 32767));
+							const float dL = static_cast<float>(s_mixedDrcBlock[f * drcCh]);
+							const float dR = static_cast<float>((drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : s_mixedDrcBlock[f * drcCh]);
+							const float tL = static_cast<float>(tempTVChannelData[f * channels]);
+							const float tR = static_cast<float>((channels >= 2) ? tempTVChannelData[f * channels + 1] : tempTVChannelData[f * channels]);
+							const float rL = dL - alphaL * tL;
+							const float rR = dR - alphaR * tR;
+							eResL += static_cast<double>(rL) * rL;
+							eResR += static_cast<double>(rR) * rR;
+						}
+						const double eDrc = dotDD_L + dotDD_R;
+						const double eRes = eResL + eResR;
+						const float resRatio = static_cast<float>(eRes / (eDrc + 1.0));
+						const float resRms = static_cast<float>(std::sqrt(eRes / static_cast<double>(totalFrames * 2u)));
+
+						// Hysteresis gate to avoid chattering near threshold
+						float targetGain = s_smartDrcGain > 0.5f ? 1.0f : 0.0f;
+						if (resRatio > 0.14f && resRms > 90.0f)
+							targetGain = 1.0f;
+						else if (resRatio < 0.08f || resRms < 60.0f)
+							targetGain = 0.0f;
+
+						const float prevGain = s_smartDrcGain;
+						const float coeff = (targetGain > prevGain) ? 0.35f : 0.12f;
+						const float nextGain = prevGain + (targetGain - prevGain) * coeff;
+						s_smartDrcGain = (nextGain < 0.001f && targetGain == 0.0f) ? 0.0f : nextGain;
+
+						if (prevGain > 0.001f || s_smartDrcGain > 0.001f)
+						{
+							const float invFrames = 1.0f / static_cast<float>(totalFrames);
+							for (uint32 f = 0; f < totalFrames; ++f)
+							{
+								const float g = prevGain + (s_smartDrcGain - prevGain) * (static_cast<float>(f) * invFrames);
+								const float dL = static_cast<float>(s_mixedDrcBlock[f * drcCh]);
+								const float dR = static_cast<float>((drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : s_mixedDrcBlock[f * drcCh]);
+								if (channels == 1)
+								{
+									const float t = static_cast<float>(tempTVChannelData[f]);
+									const float res = 0.5f * ((dL - alphaL * t) + (dR - alphaR * t));
+									tempTVChannelData[f] = SoftLimitS16(t + res * g, s_diagClipped);
+								}
+								else
+								{
+									const uint32 tvIdx = f * channels;
+									const float tL = static_cast<float>(tempTVChannelData[tvIdx]);
+									const float tR = static_cast<float>(tempTVChannelData[tvIdx + 1]);
+									const float rL = dL - alphaL * tL;
+									const float rR = dR - alphaR * tR;
+									tempTVChannelData[tvIdx] = SoftLimitS16(tL + rL * g, s_diagClipped);
+									tempTVChannelData[tvIdx + 1] = SoftLimitS16(tR + rR * g, s_diagClipped);
+								}
+							}
 						}
 					}
+					else
+					{
+						// Mode 2 (Force): mix full DRC into TV with smooth soft-knee limiting (zero hard clipping)
+						if (channels == 1)
+						{
+							for (uint32 f = 0; f < totalFrames; ++f)
+							{
+								const float drcL = static_cast<float>(s_mixedDrcBlock[f * drcCh]);
+								const float drcR = static_cast<float>((drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL);
+								const float mixed = static_cast<float>(tempTVChannelData[f]) + 0.5f * (drcL + drcR);
+								tempTVChannelData[f] = SoftLimitS16(mixed, s_diagClipped);
+							}
+						}
+						else if (channels >= 2)
+						{
+							for (uint32 f = 0; f < totalFrames; ++f)
+							{
+								const float drcL = static_cast<float>(s_mixedDrcBlock[f * drcCh]);
+								const float drcR = static_cast<float>((drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL);
+								const uint32 tvIdx = f * channels;
+								tempTVChannelData[tvIdx] = SoftLimitS16(static_cast<float>(tempTVChannelData[tvIdx]) + drcL, s_diagClipped);
+								tempTVChannelData[tvIdx + 1] = SoftLimitS16(static_cast<float>(tempTVChannelData[tvIdx + 1]) + drcR, s_diagClipped);
+							}
+						}
+					}
+				}
+
+				static const sint64 s_audioStats = PerfLog::Tunable("audio_stats", 0);
+				++s_diagBlocks;
+				if (s_audioStats != 0)
+				{
+					const size_t totalS = static_cast<size_t>(AX_SAMPLES_PER_3MS_48KHZ) * AX_FRAMES_PER_GROUP * channels;
+					for (size_t i = 0; i < totalS; ++i)
+					{
+						const sint32 a = std::abs(static_cast<sint32>(tempTVChannelData[i]));
+						if (a > s_diagPeak) s_diagPeak = a;
+					}
+				}
+				if (s_diagBlocks >= 416) // ~5.0 seconds at 12 ms per block
+				{
+					const auto now = std::chrono::steady_clock::now();
+					const double sec = std::chrono::duration<double>(now - s_diagWindowStart).count();
+					const double cbHz = (sec > 0.01) ? (static_cast<double>(s_diagBlocks * AX_FRAMES_PER_GROUP) / sec) : 0.0;
+					if (s_audioStats != 0 || s_diagClipped > 0)
+					{
+						cemuLog_log(LogType::Force, "AudioDiag: cb_hz={:.1f} mode={} smart_gain={:.2f} soft_limited={} peak={} tv_ch={} drc_ch={}",
+							cbHz, mixMode, s_smartDrcGain, s_diagClipped, s_diagPeak, channels, s_mixedDrcChannels);
+					}
+					s_diagBlocks = 0;
+					s_diagClipped = 0;
+					s_diagPeak = 0;
+					s_diagWindowStart = now;
 				}
 				g_tvAudio->FeedBlock(tempTVChannelData);
 			}
@@ -372,9 +548,18 @@ namespace snd_core
 
 		std::shared_lock lock(g_audioMutex);
 
-		const uint32 channels = g_padAudio ? g_padAudio->GetChannels() : AX_DRC_CHANNEL_COUNT;
-		sint16* outputChannel = tempDRCChannelData + AX_SAMPLES_PER_3MS_48KHZ * tempDRCAudioBlockCounter * channels;
-		for (sint32 i = 0; i < sampleCount; ++i)
+		// Derive the actual submitted DRC channel count from sampleCount (AXOut_SubmitDRCFrame submits 2ch stereo,
+		// NOT AX_DRC_CHANNEL_COUNT=4! Using 4 caused a 2x stride mismatch -> zero-interleaved aliased distortion on SM3DW!)
+		const uint32 submittedChannels = (AX_SAMPLES_PER_3MS_48KHZ > 0 && sampleCount >= AX_SAMPLES_PER_3MS_48KHZ)
+			? static_cast<uint32>(sampleCount / AX_SAMPLES_PER_3MS_48KHZ)
+			: 2u;
+		const uint32 channels = g_padAudio ? static_cast<uint32>(g_padAudio->GetChannels()) : submittedChannels;
+		if (tempDRCAudioBlockCounter < 0 || tempDRCAudioBlockCounter >= AX_FRAMES_PER_GROUP)
+			tempDRCAudioBlockCounter = 0;
+		const size_t drcWriteOffset = static_cast<size_t>(AX_SAMPLES_PER_3MS_48KHZ) * tempDRCAudioBlockCounter * channels;
+		sint16* outputChannel = tempDRCChannelData + drcWriteOffset;
+		const sint32 safeCount = static_cast<sint32>(std::min<size_t>(sampleCount, std::size(tempDRCChannelData) - drcWriteOffset));
+		for (sint32 i = 0; i < safeCount; ++i)
 		{
 			outputChannel[i] = _swapEndianS16(sampleData[i]);
 		}
@@ -386,7 +571,7 @@ namespace snd_core
 			{
 				g_padAudio->FeedBlock(tempDRCChannelData);
 			}
-			else if (GetConfig().mix_pad_audio_to_tv.GetValue())
+			else if (GetEffectiveMixPadMode() != 0)
 			{
 				const size_t totalSamples = static_cast<size_t>(AX_SAMPLES_PER_3MS_48KHZ) * AX_FRAMES_PER_GROUP * channels;
 				if (totalSamples <= std::size(s_mixedDrcBlock))

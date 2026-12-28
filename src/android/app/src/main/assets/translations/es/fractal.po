@@ -4208,3 +4208,75 @@ msgstr "PiP"
 
 msgid "SimGyro"
 msgstr "SimGyro"
+
+msgid "Disc keys"
+msgstr "Claves de disco"
+
+msgid "Import keys.txt"
+msgstr "Importar keys.txt"
+
+msgid "Get keys.txt (GitHub)"
+msgstr "Obtener keys.txt (GitHub)"
+
+msgid "{0} keys installed (WUD/WUX decryption ready)"
+msgstr "{0} claves instaladas (WUD/WUX listo)"
+
+msgid "Not installed (required for WUD/WUX disc images)"
+msgstr "No instalado (necesario para imágenes WUD/WUX)"
+
+msgid "Opens the Wii U disc keys guide in your browser"
+msgstr "Abre la guía de claves de Wii U en el navegador"
+
+msgid "Imported {0} Wii U disc keys"
+msgstr "{0} claves de disco Wii U importadas"
+
+msgid "Missing disc keys (keys.txt)"
+msgstr "Faltan claves de disco (keys.txt)"
+
+msgid "Could not decrypt title. WUD/WUX disc images require a valid keys.txt file. Import your keys.txt below or open the GitHub guide to obtain it."
+msgstr "No se pudo descifrar el título. Las imágenes WUD/WUX requieren un archivo keys.txt válido. Importa tu keys.txt abajo o abre la guía en GitHub para obtenerlo."
+
+msgid "Imported {0} keys! Tap Retry to launch the game."
+msgstr "¡{0} claves importadas! Toca Reintentar para abrir el juego."
+
+msgid "Retry"
+msgstr "Reintentar"
+
+msgid "Selected file is too large to be a valid keys.txt"
+msgstr "El archivo seleccionado es demasiado grande para ser un keys.txt válido"
+
+msgid "Could not read selected file"
+msgstr "No se pudo leer el archivo seleccionado"
+
+msgid "No valid Wii U disc keys found in this file"
+msgstr "No se encontraron claves de disco de Wii U válidas en este archivo"
+
+msgid "Failed to import keys.txt"
+msgstr "Error al importar keys.txt"
+
+msgid "Auto (Smart)"
+msgstr "Automático (Inteligente)"
+
+msgid "Force"
+msgstr "Forzar"
+
+msgid "Auto mixes only exclusive GamePad audio (e.g. Star Fox Zero radio) without distorting mirrored games like Super Mario 3D World"
+msgstr "Automático mezcla solo el audio exclusivo del GamePad (ej.: radio de Star Fox Zero) sin distorsionar juegos espejados como Super Mario 3D World"
+
+msgid "Auto adds exclusive GamePad audio (e.g. Star Fox Zero) without distorting mirrored TV audio"
+msgstr "Automático añade audio exclusivo del GamePad (ej.: Star Fox Zero) sin distorsionar el audio espejado de la TV"
+
+msgid "ZeroFG backend"
+msgstr "Backend ZeroFG"
+
+msgid "Auto picks the best engine for your GPU; Lite works on all Vulkan 1.1+ devices"
+msgstr "Automático elige el mejor motor para tu GPU; Lite funciona en todos los dispositivos Vulkan 1.1+"
+
+msgid "Auto (Recommended)"
+msgstr "Automático (Recomendado)"
+
+msgid "Compat (Vulkan 1.3)"
+msgstr "Compat (Vulkan 1.3)"
+
+msgid "Lite (Vulkan 1.1)"
+msgstr "Lite (Vulkan 1.1)"

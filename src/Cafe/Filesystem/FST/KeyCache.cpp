@@ -1,5 +1,6 @@
 #include <mutex>
 
+#include "Cafe/Filesystem/FST/KeyCache.h"
 #include "Cemu/Logging/CemuLogging.h"
 #include "WindowSystem.h"
 #include "config/ActiveSettings.h"
@@ -48,6 +49,21 @@ void KeyCache_AddKey128(uint8* key)
 }
 
 bool sKeyCachePrepared = false;
+
+void KeyCache_Reload()
+{
+	{
+		std::lock_guard lock(mtxKeyCache);
+		sKeyCachePrepared = false;
+	}
+	KeyCache_Prepare();
+}
+
+sint32 KeyCache_GetCount()
+{
+	std::lock_guard lock(mtxKeyCache);
+	return static_cast<sint32>(g_keyCache.size());
+}
 
 void KeyCache_Prepare()
 {

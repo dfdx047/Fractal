@@ -22,6 +22,11 @@ namespace
 	std::atomic<bool> s_isLocked{false};
 	std::atomic<uint64_t> s_skippedCount{0};
 	std::atomic<bool> s_comfortableHeadroom{false};
+	// 1:2 GPU render frame-skip for 60 FPS logic games (swapInterval == 1) when Smart30 (or Adaptive locked) is active.
+	// Keeps PPC CPU, game logic, VSync and audio at 100% speed (60 ticks/s) while halving GPU 3D draw load (30 rendered FPS).
+	std::atomic<bool> s_renderSkipActive{false};
+	std::atomic<bool> s_skipRenderCurrentFrame{false};
+	uint64_t s_renderSkipParity{0};
 }
 
 SmartFramePacerMode SmartFramePacer_GetEffectiveMode()
@@ -36,6 +41,26 @@ SmartFramePacerMode SmartFramePacer_GetEffectiveMode()
 bool SmartFramePacer_EvaluateTVSwap()
 {
 	const auto mode = SmartFramePacer_GetEffectiveMode();
+	// When 1:2 GPU render frame-skip is active on a 60 FPS logic game (swapInterval == 1):
+	//   - Odd frames had 3D draws skipped -> skip TV present cleanly.
+	//   - Even frames rendered the full 3D scene -> always present (exact 30.0 FPS lock, never double-skip).
+	if (s_renderSkipActive.load(std::memory_order_relaxed))
+	{
+		if (mode == SmartFramePacerMode::Smart30 || (mode == SmartFramePacerMode::Adaptive && s_tvPacer.IsAdaptiveLocked()))
+		{
+			s_activeTargetPeriodNs.store(SmartFramePacer::kPeriod30HzNs, std::memory_order_relaxed);
+			s_isLocked.store(true, std::memory_order_relaxed);
+			if (s_skipRenderCurrentFrame.load(std::memory_order_relaxed))
+			{
+				s_skippedCount.fetch_add(1, std::memory_order_relaxed);
+				return false;
+			}
+			return true;
+		}
+		s_renderSkipActive.store(false, std::memory_order_relaxed);
+		s_skipRenderCurrentFrame.store(false, std::memory_order_relaxed);
+	}
+
 	const uint64_t nowNs = static_cast<uint64_t>(
 		std::chrono::duration_cast<std::chrono::nanoseconds>(
 			std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -47,6 +72,41 @@ bool SmartFramePacer_EvaluateTVSwap()
 	return decision.present;
 }
 
+void SmartFramePacer_OnFrameSwap(uint32_t guestSwapInterval)
+{
+	static const sint64 s_skipEnabled = PerfLog::Tunable("smart_pacer_frameskip", 1);
+	const auto mode = SmartFramePacer_GetEffectiveMode();
+	const bool wantRenderSkip = (s_skipEnabled != 0) &&
+		(guestSwapInterval == 1u) &&
+		(mode == SmartFramePacerMode::Smart30 || (mode == SmartFramePacerMode::Adaptive && s_tvPacer.IsAdaptiveLocked()));
+	if (!wantRenderSkip)
+	{
+		if (s_renderSkipActive.exchange(false, std::memory_order_relaxed))
+		{
+			s_skipRenderCurrentFrame.store(false, std::memory_order_relaxed);
+			s_renderSkipParity = 0;
+		}
+		return;
+	}
+	if (!s_renderSkipActive.exchange(true, std::memory_order_relaxed))
+	{
+		s_renderSkipParity = 0;
+		cemuLog_log(LogType::Force, "SmartFramePacer: 1:2 GPU render frame-skip active (swapInterval=1, 60 Hz logic / 30 Hz GPU)");
+	}
+	++s_renderSkipParity;
+	s_skipRenderCurrentFrame.store((s_renderSkipParity & 1u) != 0u, std::memory_order_relaxed);
+}
+
+bool SmartFramePacer_ShouldSkipRenderFrame()
+{
+	return s_skipRenderCurrentFrame.load(std::memory_order_relaxed);
+}
+
+bool SmartFramePacer_IsRenderSkipActive()
+{
+	return s_renderSkipActive.load(std::memory_order_relaxed);
+}
+
 void SmartFramePacer_Reset()
 {
 	s_tvPacer.Reset();
@@ -54,6 +114,9 @@ void SmartFramePacer_Reset()
 	s_isLocked.store(false, std::memory_order_relaxed);
 	s_skippedCount.store(0, std::memory_order_relaxed);
 	s_comfortableHeadroom.store(false, std::memory_order_relaxed);
+	s_renderSkipActive.store(false, std::memory_order_relaxed);
+	s_skipRenderCurrentFrame.store(false, std::memory_order_relaxed);
+	s_renderSkipParity = 0;
 }
 
 uint64_t SmartFramePacer_GetActiveTargetPeriodNs()

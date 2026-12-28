@@ -575,12 +575,34 @@ namespace coreinit
 		g_activeAlarms.clear();
 		OSHostAlarm::Reset();
 		OSHostAlarm::updateEarliestAlarmAtomic();
+		const uint64 nowTick = OSGetTime();
 		for (const auto& meta : alarms)
 		{
 			auto* alarm = reinterpret_cast<OSAlarm_t*>(memory_getPointerFromVirtualOffsetAllowNull(meta.alarmMptr));
 			if (!alarm)
 				continue;
-			g_activeAlarms[alarm] = OSHostAlarmCreate(meta.nextTime, meta.period, __OSHostAlarmTriggered, nullptr);
+			uint64 nextTime = meta.nextTime;
+			if (meta.period > 0)
+			{
+				// Re-anchor periodic alarms (such as the 3 ms AX audio alarm) against the restored PPC timer
+				// so LoadState never fires a catch-up storm or stalls waiting on a far-future timestamp.
+				if (nextTime < nowTick)
+				{
+					const uint64 behind = nowTick - nextTime;
+					nextTime = nowTick + (meta.period - (behind % meta.period));
+				}
+				else if (nextTime > nowTick + meta.period * 4ULL)
+				{
+					nextTime = nowTick + meta.period;
+				}
+				alarm->nextTime = _swapEndianU64(nextTime);
+			}
+			else if (nextTime < nowTick)
+			{
+				nextTime = nowTick;
+				alarm->nextTime = _swapEndianU64(nextTime);
+			}
+			g_activeAlarms[alarm] = OSHostAlarmCreate(nextTime, meta.period, __OSHostAlarmTriggered, nullptr);
 		}
 	}
 }

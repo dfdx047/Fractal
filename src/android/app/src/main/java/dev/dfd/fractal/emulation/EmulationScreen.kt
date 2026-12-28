@@ -5,6 +5,9 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.dfd.fractal.common.io.DiscKeysManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -712,7 +715,7 @@ fun EmulationScreen(
     }
 
     emulationError?.let {
-        EmulationErrorDialog(it, onQuit)
+        EmulationErrorDialog(it, onQuit = onQuit, onRestartGame = onRestartGame)
     }
 
     if (!isEmulationInitialized) {
@@ -1112,7 +1115,34 @@ private fun EmulationLoadingDialog() {
 }
 
 @Composable
-private fun EmulationErrorDialog(error: NativeError, onQuit: () -> Unit) {
+private fun EmulationErrorDialog(
+    error: NativeError,
+    onQuit: () -> Unit,
+    onRestartGame: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var keysStatusMessage by remember(error) { mutableStateOf<String?>(null) }
+    var keysImportedOk by remember(error) { mutableStateOf(false) }
+
+    val keysPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            when (val res = DiscKeysManager.importDiscKeys(context, uri)) {
+                is DiscKeysManager.ImportResult.Success -> {
+                    keysImportedOk = true
+                    keysStatusMessage = tr("Imported {0} keys! Tap Retry to launch the game.", res.keyCount)
+                }
+                is DiscKeysManager.ImportResult.Error -> {
+                    keysImportedOk = false
+                    keysStatusMessage = res.message
+                }
+            }
+        }
+    }
+
     val errorMessage = remember(error) {
         when (error) {
             is NativeError.SystemInitializationError -> tr("Failed to initialize")
@@ -1123,7 +1153,7 @@ private fun EmulationErrorDialog(error: NativeError, onQuit: () -> Unit) {
             is NativeError.SurfaceCreationError -> tr("Failed creating surface: {0}", error.message)
 
             NativeError.GameFilesNotFoundError -> tr("Unable to launch game because the base files were not found.")
-            NativeError.NoDiscKeysError -> tr("Could not decrypt title. Make sure that keys.txt contains the correct disc key for this title.")
+            NativeError.NoDiscKeysError -> tr("Could not decrypt title. WUD/WUX disc images require a valid keys.txt file. Import your keys.txt below or open the GitHub guide to obtain it.")
             NativeError.NoTitleTikError -> tr("Could not decrypt title because title.tik is missing.")
             is NativeError.UnknownTilePrepareError ->
                 tr("Unable to launch game\nPath: {0}", error.launchPath)
@@ -1131,11 +1161,53 @@ private fun EmulationErrorDialog(error: NativeError, onQuit: () -> Unit) {
             NativeError.LaunchingTitleError -> tr("Failed to launch title")
         }
     }
-    FractalAlertDialog(
-        hints = listOf(ButtonHint(PadButton.A, tr("Quit"))),
-        title = { Text(tr("Error")) },
-        text = { Text(errorMessage) },
-        confirmButton = { TextButton(onClick = onQuit) { Text(tr("Quit")) } },
-        onDismissRequest = {},
-    )
+
+    if (error == NativeError.NoDiscKeysError) {
+        FractalAlertDialog(
+            hints = listOf(ButtonHint(PadButton.A, if (keysImportedOk) tr("Retry") else tr("Quit"))),
+            title = { Text(tr("Missing disc keys (keys.txt)")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(errorMessage)
+                    keysStatusMessage?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (keysImportedOk) FractalTheme.colors.accent else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(onClick = { keysPickerLauncher.launch(arrayOf("text/*", "*/*")) }) {
+                            Text(tr("Import keys.txt"))
+                        }
+                        TextButton(onClick = { DiscKeysManager.openDiscKeysGuide(context) }) {
+                            Text(tr("Get keys.txt (GitHub)"))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (keysImportedOk) {
+                    TextButton(onClick = onRestartGame) { Text(tr("Retry")) }
+                } else {
+                    TextButton(onClick = onQuit) { Text(tr("Quit")) }
+                }
+            },
+            dismissButton = if (keysImportedOk) {
+                { TextButton(onClick = onQuit) { Text(tr("Quit")) } }
+            } else null,
+            onDismissRequest = {},
+        )
+    } else {
+        FractalAlertDialog(
+            hints = listOf(ButtonHint(PadButton.A, tr("Quit"))),
+            title = { Text(tr("Error")) },
+            text = { Text(errorMessage) },
+            confirmButton = { TextButton(onClick = onQuit) { Text(tr("Quit")) } },
+            onDismissRequest = {},
+        )
+    }
 }

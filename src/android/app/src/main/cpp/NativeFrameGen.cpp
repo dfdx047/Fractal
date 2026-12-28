@@ -43,7 +43,7 @@ Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getRuntimeStatus([[maybe_unu
 extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_isEnabled([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {
-	return GetConfig().frame_gen.enabled.GetValue();
+	return FrameGenSettings::IsEnabled() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
@@ -122,6 +122,24 @@ extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setZeroFgMaxHeight([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint maxHeight)
 {
 	GetConfig().frame_gen.zerofg_max_height = std::max<sint32>(0, maxHeight);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getZeroFgBackend([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return static_cast<jint>(FrameGenSettings::ZeroFgBackendMode());
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setZeroFgBackend([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint backend)
+{
+	GetConfig().frame_gen.zerofg_backend = std::clamp<sint32>(backend, 0, 2);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setDisplayRefreshRate([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jfloat hz)
+{
+	FrameGenSettings::SetDisplayRefreshRate(hz);
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT jfloat JNICALL

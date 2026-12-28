@@ -72,6 +72,7 @@ import dev.dfd.fractal.common.framegen.FrameGenFlowScaleChoices
 import dev.dfd.fractal.common.framegen.FrameGenMultiplierChoices
 import dev.dfd.fractal.common.framegen.FrameGenTargetRateChoices
 import dev.dfd.fractal.common.framegen.SmartFramePacerChoices
+import dev.dfd.fractal.common.framegen.ZeroFgBackendChoices
 import dev.dfd.fractal.common.framegen.ZeroFgMaxHeightChoices
 import dev.dfd.fractal.common.framegen.ZeroFgModeChoices
 import dev.dfd.fractal.common.framegen.drsModeToString
@@ -82,7 +83,9 @@ import dev.dfd.fractal.common.framegen.frameGenRuntimeStatusToString
 import dev.dfd.fractal.common.framegen.frameGenTargetRateToString
 import dev.dfd.fractal.common.framegen.hasLosslessDll
 import dev.dfd.fractal.common.framegen.smartFramePacerToString
+import dev.dfd.fractal.common.framegen.zeroFgBackendToString
 import dev.dfd.fractal.common.framegen.zeroFgMaxHeightToString
+import dev.dfd.fractal.settings.audio.mixPadAudioModeToString
 import dev.dfd.fractal.common.framegen.zeroFgModeToString
 import dev.dfd.fractal.common.ui.fractal.SierpinskiMark
 import dev.dfd.fractal.common.ui.fractal.StatusChip
@@ -345,15 +348,19 @@ fun EmulationMenuContent(
         FrameGenMenuSection(isOpen, onRestartGame = actions::restartGame)
 
         MenuSection(tr("Audio"))
-        var mixPadAudio by remember(isOpen) { mutableStateOf(NativeSettings.getMixPadAudioToTv()) }
-        MenuToggleRow(
-            icon = FractalIcons.Stats,
+        var mixPadAudioMode by remember(isOpen) { mutableIntStateOf(NativeSettings.getMixPadAudioToTvMode()) }
+        MenuChoiceRow(
             title = tr("Mix GamePad audio into TV"),
-            description = tr("Hear GamePad speaker voices and SFX (e.g. Star Fox Zero) through TV audio"),
-            checked = mixPadAudio,
-            onCheckedChange = { on ->
-                mixPadAudio = on
-                NativeSettings.setMixPadAudioToTv(on)
+            description = tr("Auto adds exclusive GamePad audio (e.g. Star Fox Zero) without distorting mirrored TV audio"),
+            choices = listOf(
+                NativeSettings.MixPadAudioMode.OFF,
+                NativeSettings.MixPadAudioMode.AUTO,
+                NativeSettings.MixPadAudioMode.FORCE,
+            ).map { it to mixPadAudioModeToString(it) },
+            selected = mixPadAudioMode,
+            onSelect = { mode ->
+                mixPadAudioMode = mode
+                NativeSettings.setMixPadAudioToTvMode(mode)
                 NativeSettings.saveSettings()
             },
         )
@@ -583,6 +590,7 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
     val scope = rememberCoroutineScope()
     var engine by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getEngine()) }
     var zeroFgMode by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getZeroFgMode()) }
+    var zeroFgBackend by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getZeroFgBackend()) }
     var zeroFgMaxHeight by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getZeroFgMaxHeight()) }
     var isDllInstalled by remember(isOpen) { mutableStateOf(hasLosslessDll()) }
     var importMessage by remember { mutableStateOf<String?>(null) }
@@ -666,6 +674,16 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
             onSelect = { value ->
                 zeroFgMode = value
                 NativeFrameGen.setZeroFgMode(value)
+                NativeSettings.saveSettings()
+            },
+        )
+        MenuChoiceRow(
+            title = tr("ZeroFG backend"),
+            choices = ZeroFgBackendChoices.map { it to zeroFgBackendToString(it) },
+            selected = zeroFgBackend,
+            onSelect = { value ->
+                zeroFgBackend = value
+                NativeFrameGen.setZeroFgBackend(value)
                 NativeSettings.saveSettings()
             },
         )

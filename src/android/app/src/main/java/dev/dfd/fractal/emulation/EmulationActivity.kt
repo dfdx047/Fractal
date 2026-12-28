@@ -99,7 +99,10 @@ class EmulationActivity : AppCompatActivity() {
         override fun onDisplayRemoved(displayId: Int) {}
         override fun onDisplayChanged(displayId: Int) {
             val display = display ?: return
-            if (displayId == display.displayId) inputManager.setDeviceRotation(display.rotation)
+            if (displayId == display.displayId) {
+                inputManager.setDeviceRotation(display.rotation)
+                runCatching { NativeFrameGen.setDisplayRefreshRate(display.mode.refreshRate) }
+            }
         }
     }
 
@@ -221,17 +224,25 @@ class EmulationActivity : AppCompatActivity() {
      */
     fun updatePreferredRefreshRate() {
         val display = display ?: return
-        val wanted = if (NativeFrameGen.isEnabled()) {
-            val current = display.mode
-            display.supportedModes
-                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-                .maxByOrNull { it.refreshRate }?.modeId ?: 0
-        } else 0
+        val current = display.mode
+        val fgOn = NativeFrameGen.isEnabled()
+        val bestMode = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+        val wanted = if (fgOn) (bestMode?.modeId ?: 0) else 0
         val attributes = window.attributes
         if (attributes.preferredDisplayModeId != wanted) {
             attributes.preferredDisplayModeId = wanted
             window.attributes = attributes
         }
+        val initialHz = if (fgOn) (bestMode?.refreshRate ?: current.refreshRate) else current.refreshRate
+        runCatching { NativeFrameGen.setDisplayRefreshRate(initialHz) }
+        // Confirm the actual active refresh rate after Android applies the mode switch (e.g. if OEM/battery saver
+        // keeps the display at 60 Hz, FrameGenPacer automatically respects the true active Hz without stalling FIFO).
+        window.decorView.postDelayed({
+            val activeHz = this.display?.mode?.refreshRate ?: return@postDelayed
+            runCatching { NativeFrameGen.setDisplayRefreshRate(activeHz) }
+        }, 700L)
     }
 
     /** The custom driver could not be loaded and the system driver is used: say so while playing. */

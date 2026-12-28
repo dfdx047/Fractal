@@ -22,6 +22,7 @@ import dev.dfd.fractal.common.framegen.FrameGenEngineChoices
 import dev.dfd.fractal.common.framegen.FrameGenFlowScaleChoices
 import dev.dfd.fractal.common.framegen.FrameGenMultiplierChoices
 import dev.dfd.fractal.common.framegen.FrameGenTargetRateChoices
+import dev.dfd.fractal.common.framegen.ZeroFgBackendChoices
 import dev.dfd.fractal.common.framegen.ZeroFgMaxHeightChoices
 import dev.dfd.fractal.common.framegen.ZeroFgModeChoices
 import dev.dfd.fractal.common.framegen.frameGenEngineToString
@@ -31,6 +32,7 @@ import dev.dfd.fractal.common.framegen.frameGenTargetRateToString
 import dev.dfd.fractal.common.framegen.installLosslessDll
 import dev.dfd.fractal.common.framegen.losslessDllStatusToString
 import dev.dfd.fractal.common.framegen.removeLosslessDll
+import dev.dfd.fractal.common.framegen.zeroFgBackendToString
 import dev.dfd.fractal.common.framegen.zeroFgMaxHeightToString
 import dev.dfd.fractal.common.framegen.zeroFgModeToString
 import dev.dfd.fractal.common.ui.components.Button
@@ -53,6 +55,7 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     var engine by remember { mutableIntStateOf(NativeFrameGen.getEngine()) }
     var zeroFgMode by remember { mutableIntStateOf(NativeFrameGen.getZeroFgMode()) }
+    var zeroFgBackend by remember { mutableIntStateOf(NativeFrameGen.getZeroFgBackend()) }
     var zeroFgMaxHeight by remember { mutableIntStateOf(NativeFrameGen.getZeroFgMaxHeight()) }
     var dllStatus by remember { mutableIntStateOf(NativeFrameGen.getInstalledLosslessDllStatus()) }
     var isInstalling by remember { mutableStateOf(false) }
@@ -158,6 +161,18 @@ fun FrameGenSettingsScreen(navigateBack: () -> Unit) {
                 onChoiceChanged = {
                     zeroFgMode = it
                     NativeFrameGen.setZeroFgMode(it)
+                    NativeSettings.saveSettings()
+                },
+            )
+            SingleSelection(
+                label = tr("ZeroFG backend"),
+                description = tr("Auto picks the best engine for your GPU; Lite works on all Vulkan 1.1+ devices"),
+                choice = zeroFgBackend,
+                choices = ZeroFgBackendChoices,
+                choiceToString = ::zeroFgBackendToString,
+                onChoiceChanged = {
+                    zeroFgBackend = it
+                    NativeFrameGen.setZeroFgBackend(it)
                     NativeSettings.saveSettings()
                 },
             )

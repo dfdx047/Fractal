@@ -62,14 +62,20 @@ fun AudioSettingsScreen(navigateBack: () -> Unit) {
             labelFormatter = { "$it%" }
         )
         Header(tr("GamePad"))
-        Toggle(
+        SingleSelection(
             label = tr("Mix GamePad audio into TV"),
-            description = tr("Routes GamePad speaker audio (e.g. Star Fox Zero radio voices) into the TV output when separate GamePad audio is off"),
-            initialCheckedState = NativeSettings::getMixPadAudioToTv,
-            onCheckedChanged = {
-                NativeSettings.setMixPadAudioToTv(it)
+            description = tr("Auto mixes only exclusive GamePad audio (e.g. Star Fox Zero radio) without distorting mirrored games like Super Mario 3D World"),
+            initialChoice = NativeSettings::getMixPadAudioToTvMode,
+            onChoiceChanged = {
+                NativeSettings.setMixPadAudioToTvMode(it)
                 NativeSettings.saveSettings()
             },
+            choiceToString = { mixPadAudioModeToString(it) },
+            choices = listOf(
+                NativeSettings.MixPadAudioMode.OFF,
+                NativeSettings.MixPadAudioMode.AUTO,
+                NativeSettings.MixPadAudioMode.FORCE,
+            ),
         )
         Toggle(
             label = tr("Audio output"),
@@ -103,4 +109,11 @@ fun channelsToString(channels: Int) = when (channels) {
     NativeSettings.AudioChannels.STEREO -> tr("Stereo")
     NativeSettings.AudioChannels.SURROUND -> tr("Surround")
     else -> throw IllegalArgumentException("Invalid channels type: $channels")
+}
+
+fun mixPadAudioModeToString(mode: Int) = when (mode) {
+    NativeSettings.MixPadAudioMode.OFF -> tr("Off")
+    NativeSettings.MixPadAudioMode.AUTO -> tr("Auto (Smart)")
+    NativeSettings.MixPadAudioMode.FORCE -> tr("Force")
+    else -> tr("Auto (Smart)")
 }

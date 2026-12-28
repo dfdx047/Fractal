@@ -425,13 +425,25 @@ Java_dev_dfd_fractal_nativeinterface_NativeSettings_setAudioDeviceVolume([[maybe
 extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeSettings_getMixPadAudioToTv([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {
-	return GetConfig().mix_pad_audio_to_tv.GetValue() ? JNI_TRUE : JNI_FALSE;
+	return GetConfig().mix_pad_audio_to_tv.GetValue() != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeSettings_setMixPadAudioToTv([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jboolean enabled)
 {
-	GetConfig().mix_pad_audio_to_tv = (enabled == JNI_TRUE);
+	GetConfig().mix_pad_audio_to_tv = (enabled == JNI_TRUE) ? 1 : 0;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_getMixPadAudioToTvMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return std::clamp<sint32>(GetConfig().mix_pad_audio_to_tv.GetValue(), 0, 2);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_setMixPadAudioToTvMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mode)
+{
+	GetConfig().mix_pad_audio_to_tv = std::clamp<sint32>(mode, 0, 2);
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL

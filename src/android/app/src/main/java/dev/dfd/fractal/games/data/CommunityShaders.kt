@@ -82,8 +82,8 @@ object CommunityShaders {
     // region download
 
     suspend fun fetchIndex(): Index = withContext(Dispatchers.IO) {
-        // raw.githubusercontent caches for a few minutes; a query string gets a fresh copy after an update
-        val text = request("$INDEX_URL?t=${System.currentTimeMillis() / 60_000}").body
+        // Bypass GitHub/CDN caches with millisecond cache-bust + Cache-Control: no-cache
+        val text = request("$INDEX_URL?t=${System.currentTimeMillis()}", noCache = true).body
         json.decodeFromString(Index.serializer(), text)
     }
 
@@ -295,8 +295,13 @@ object CommunityShaders {
         return body
     }
 
-    private fun request(url: String): Reply {
+    private fun request(url: String, noCache: Boolean = false): Reply {
         val connection = open(url)
+        if (noCache) {
+            connection.useCaches = false
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+            connection.setRequestProperty("Pragma", "no-cache")
+        }
         try {
             return Reply(connection.responseCode, readReply(connection))
         } finally {

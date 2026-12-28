@@ -1,5 +1,6 @@
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/OS/libs/gx2/GX2_Event.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VsyncDriver.h"
 #include "util/highresolutiontimer/HighResolutionTimer.h"
 #include "config/CemuConfig.h"
@@ -165,19 +166,22 @@ void LatteTiming_HandleTimedVsync()
 	uint64 currentTimer = HighResolutionTimer::now().getTick();
 	if( currentTimer >= LatteGPUState.timer_nextVSync )
 	{
+		uint64 vsyncTime = LatteTime_CalculateTimeBetweenVSync();
+		uint64 missedVsyncCount = (currentTimer - LatteGPUState.timer_nextVSync) / vsyncTime;
 		if(!LatteTiming_IsUsingHostDrivenVSync())
 			LatteTiming_signalVsync();
 		// even if vsync is delegated to the host device, we still use this virtual vsync timer to check finished states
 		LatteQuery_UpdateFinishedQueries();
 		LatteTextureReadback_UpdateFinishedTransfers(false);
-		// update vsync timer
-		uint64 vsyncTime = LatteTime_CalculateTimeBetweenVSync();
-		uint64 missedVsyncCount = (currentTimer - LatteGPUState.timer_nextVSync) / vsyncTime;
-		if (missedVsyncCount >= 2)
+		// update vsync timer:
+		// When SmartFramePacer 1:2 render-skip is active, allow catching up 1 missed VSync (advance by 1 vsyncTime
+		// instead of jumping ahead) so a rendered even frame that spanned 2 host VSyncs under ZeroFG 2x lets the
+		// zero-cost skipped odd frame immediately consume the 2nd VSync tick (60 Hz logic / 30 Hz GPU / 60 Hz ZeroFG).
+		if (missedVsyncCount >= 2 && !(Latte::SmartFramePacer_IsRenderSkipActive() && missedVsyncCount == 2))
 		{
 			LatteGPUState.timer_nextVSync += vsyncTime*(missedVsyncCount+1ULL);
 		}
-		else	
+		else
 			LatteGPUState.timer_nextVSync += vsyncTime;
 	}
 }

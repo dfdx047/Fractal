@@ -1,6 +1,7 @@
 #include "AndroidFilesystemCallbacks.h"
 #include "AndroidInputHelpers.h"
 #include "Cafe/CafeSystem.h"
+#include "Cafe/Filesystem/FST/KeyCache.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
 #include "Cafe/HW/Latte/Core/LatteDRS.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
@@ -539,4 +540,11 @@ extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeEmulation_resumeTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {
 	CafeSystem::ResumeTitle();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeEmulation_reloadDiscKeys([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	KeyCache_Reload();
+	return KeyCache_GetCount();
 }

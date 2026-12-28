@@ -325,7 +325,7 @@ FSTVolume* FSTVolume::OpenFromDiscImage(const fs::path& path, NCrypto::AesKey& d
 	auto readPartitionHeader = [&](DiscPartitionHeader& partitionHeader, uint32 partitionIndex) -> bool
 	{
 		cemu_assert_debug(dataSource->GetBaseOffset() == 0);
-		if (dataSource->readData(0, 0, partitionArray[partitionIndex].partitionAddress * DISC_SECTOR_SIZE, &partitionHeader, sizeof(DiscPartitionHeader)) != sizeof(DiscPartitionHeader))
+		if (dataSource->readData(0, 0, (uint64)partitionArray[partitionIndex].partitionAddress * DISC_SECTOR_SIZE, &partitionHeader, sizeof(DiscPartitionHeader)) != sizeof(DiscPartitionHeader))
 			return false;
 		if (partitionHeader.magic != partitionHeader.MAGIC_VALUE && partitionHeader.sectorSize != DISC_SECTOR_SIZE)
 			return false;
@@ -950,7 +950,7 @@ void FSTVolume::DetermineUnhashedBlockIV(uint32 clusterIndex, uint32 blockIndex,
 			cemu_assert(m_sectorSize >= NCrypto::AesIv::SIZE);
 			uint64 clusterOffset = (uint64)m_cluster[clusterIndex].offset * m_sectorSize;
 			NCrypto::AesIv prevIV{};
-			if (m_dataSource->readData(clusterIndex, clusterOffset, blockIndex * m_sectorSize - NCrypto::AesIv::SIZE, prevIV.iv, NCrypto::AesIv::SIZE) != NCrypto::AesIv::SIZE)
+			if (m_dataSource->readData(clusterIndex, clusterOffset, (uint64)blockIndex * m_sectorSize - NCrypto::AesIv::SIZE, prevIV.iv, NCrypto::AesIv::SIZE) != NCrypto::AesIv::SIZE)
 			{
 				cemuLog_log(LogType::Force, "Failed to read IV for raw FST block");
 				m_detectedCorruption = true;
@@ -983,7 +983,7 @@ FSTCachedRawBlock* FSTVolume::GetDecryptedRawBlock(uint32 clusterIndex, uint32 b
 	block->blockData.rawData.resize(m_sectorSize);
 	// block not cached, read new
 	block->lastAccess = ++m_cacheAccessCounter;
-	if (m_dataSource->readData(clusterIndex, clusterOffset, blockIndex * m_sectorSize, block->blockData.rawData.data(), m_sectorSize) != m_sectorSize)
+	if (m_dataSource->readData(clusterIndex, clusterOffset, (uint64)blockIndex * m_sectorSize, block->blockData.rawData.data(), m_sectorSize) != m_sectorSize)
 	{
 		cemuLog_log(LogType::Force, "Failed to read raw FST block");
 		delete block;
@@ -1047,7 +1047,7 @@ FSTCachedHashedBlock* FSTVolume::GetDecryptedHashedBlock(uint32 clusterIndex, ui
 		block = new FSTCachedHashedBlock();
 	// block not cached, read new
 	block->lastAccess = ++m_cacheAccessCounter;
-	if (m_dataSource->readData(clusterIndex, clusterOffset, blockIndex * BLOCK_SIZE, block->blockData.rawData, BLOCK_SIZE) != BLOCK_SIZE)
+	if (m_dataSource->readData(clusterIndex, clusterOffset, (uint64)blockIndex * BLOCK_SIZE, block->blockData.rawData, BLOCK_SIZE) != BLOCK_SIZE)
 	{
 		cemuLog_log(LogType::Force, "Failed to read hashed FST block");
 		delete block;
@@ -1080,9 +1080,9 @@ uint32 FSTVolume::ReadFile_HashModeRaw(uint32 clusterIndex, FSTEntry& entry, uin
 	uint8* dataOutU8 = (uint8*)dataOut;
 	if (readOffset >= entry.fileInfo.fileSize)
 		return 0;
-	else if ((readOffset + readSize) >= entry.fileInfo.fileSize)
+	else if (((uint64)readOffset + readSize) >= entry.fileInfo.fileSize)
 		readSize = (entry.fileInfo.fileSize - readOffset);
-	uint64 absFileOffset = entry.fileInfo.fileOffset * m_offsetFactor + readOffset;
+	uint64 absFileOffset = (uint64)entry.fileInfo.fileOffset * m_offsetFactor + readOffset;
 	uint32 remainingReadSize = readSize;
 	while (remainingReadSize > 0)
 	{
@@ -1129,7 +1129,7 @@ uint32 FSTVolume::ReadFile_HashModeHashed(uint32 clusterIndex, FSTEntry& entry, 
 	*/
 
 	const FSTCluster& cluster = m_cluster[clusterIndex];
-	uint64 fileReadOffset = entry.fileInfo.fileOffset * m_offsetFactor + readOffset;
+	uint64 fileReadOffset = (uint64)entry.fileInfo.fileOffset * m_offsetFactor + readOffset;
 	uint32 blockIndex = (uint32)(fileReadOffset / BLOCK_FILE_SIZE);
 	uint32 bytesRemaining = readSize;
 	uint32 offsetWithinBlock = (uint32)(fileReadOffset % BLOCK_FILE_SIZE);

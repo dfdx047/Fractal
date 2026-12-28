@@ -1,5 +1,6 @@
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
 #include "config/ActiveSettings.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
@@ -2087,6 +2088,48 @@ static bool DiagSkipDraw(VkDescriptorSetInfo* pixelDS, uint32 count)
 
 extern bool _transformFeedbackIsActive;
 
+// Safe 1:2 GPU render-skip predicate for 60 FPS logic games under SmartFramePacer (Smart30 / Adaptive locked).
+// Skips heavy 3D scene rasterization on odd frames while preserving transform feedback / streamout, active
+// occlusion queries, CPU-readback targets, small utility targets, and Splatoon-style persistent square ink maps.
+static bool SmartPacerSkipDraw(LatteCachedFBO* fbo)
+{
+	if (!Latte::SmartFramePacer_ShouldSkipRenderFrame())
+		return false;
+	if (_transformFeedbackIsActive || LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0)
+		return false;
+	if (LatteQuery_HasActiveQuery())
+		return false;
+	if (!fbo)
+		return false;
+	sint32 maxW = 0, maxH = 0;
+	for (sint32 i = 0; i < 8; ++i)
+	{
+		LatteTextureView* view = fbo->colorBuffer[i].texture;
+		if (!view || !view->baseTexture)
+			continue;
+		LatteTexture* tex = view->baseTexture;
+		if (tex->enableReadback)
+			return false;
+		// Protect persistent square simulation/ink buffers (e.g. Splatoon 1600x1600 ink map)
+		if (tex->width == tex->height && tex->width >= 1024)
+			return false;
+		maxW = std::max(maxW, tex->width);
+		maxH = std::max(maxH, tex->height);
+	}
+	if (fbo->depthBuffer.texture && fbo->depthBuffer.texture->baseTexture)
+	{
+		LatteTexture* dtex = fbo->depthBuffer.texture->baseTexture;
+		if (dtex->enableReadback)
+			return false;
+		maxW = std::max(maxW, dtex->width);
+		maxH = std::max(maxH, dtex->height);
+	}
+	// Protect small utility/LUT/UI targets
+	if (maxW < 320 || maxH < 240)
+		return false;
+	return true;
+}
+
 // Streamout writes the vertices of a draw one after another in the order the GPU processes them, for an indexed draw that is
 // index buffer order. The generated shaders place vertex n at gl_VertexIndex, which for an indexed draw is the index value,
 // so the outputs would end up at the slots of the referenced vertices instead (Watch Dogs builds an index list of the
@@ -2156,6 +2199,15 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	else if (LatteGPUState.contextNew.GetSpecialStateValues()[5] != 0)
 	{
 		draw_handleSpecialState5();
+		return;
+	}
+
+	// SmartFramePacer 1:2 GPU render frame-skip (odd frames of 60 FPS logic games):
+	// Skip the entire draw sequence BEFORE uniform/buffer/descriptor/render-pass work so
+	// mobile TBDR GPUs (e.g. Adreno 610) avoid GMEM tile loads/stores AND LatteThread CPU cost.
+	if (SmartPacerSkipDraw(m_state.activeFBO))
+	{
+		m_state.drawSequenceSkip = true;
 		return;
 	}
 

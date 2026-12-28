@@ -91,6 +91,19 @@ int main()
 		const double fps = double(presented) / (double(t - t0) / 1e9);
 		CHECK(fps >= 38.0 && fps <= 41.5, "Smart40 on 60 FPS source missed 38..41.5 FPS window");
 	}
+	// 7. Off mode never skips a single frame
+	{
+		SmartFramePacer p;
+		uint64_t t = 1000000000ULL;
+		uint64_t presented = 0;
+		for (int i = 0; i < 120; ++i)
+		{
+			t += 16666667ULL;
+			auto d = p.Evaluate(t, SmartFramePacerMode::Off);
+			if (d.present) ++presented;
+		}
+		CHECK(presented == 120, "Off mode skipped frames");
+	}
 	std::printf("smart_pacer: OK\n");
 	return 0;
 }

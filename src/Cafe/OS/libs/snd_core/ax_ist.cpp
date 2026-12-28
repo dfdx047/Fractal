@@ -707,8 +707,13 @@ namespace snd_core
 				internalShadowCopy->adpcmData.coef[i] = internalVPB->adpcmData.coef[i];
 			internalShadowCopy->adpcmData.gain = internalVPB->adpcmData.gain;
 			internalShadowCopy->adpcmData.scale = internalVPB->adpcmData.scale;
-			internalShadowCopy->adpcmData.yn1 = internalVPB->adpcmData.yn1;
-			internalShadowCopy->adpcmData.yn2 = internalVPB->adpcmData.yn2;
+			// Do not clobber live ADPCM predictor history (yn1/yn2) on an already-playing continuous stream
+			// unless the game is also resetting offsets (prevents mid-stream click/crackle artifacts).
+			if (internalShadowCopy->playbackState == 0 || (sync & (AX_SYNCFLAG_OFFSETS | AX_SYNCFLAG_CURRENTOFFSET)) != 0)
+			{
+				internalShadowCopy->adpcmData.yn1 = internalVPB->adpcmData.yn1;
+				internalShadowCopy->adpcmData.yn2 = internalVPB->adpcmData.yn2;
+			}
 		}
 		if ((sync&AX_SYNCFLAG_SRCDATA) != 0)
 		{
@@ -1017,8 +1022,10 @@ namespace snd_core
 		// AXSetDeviceCompressor
 		// AXRegisterPostFinalMixCallback
 
-		AXOut_SubmitTVFrame(0);
+		// Submit DRC before TV so TV's Smart Auto residual mixer compares time-aligned (0-sample lag)
+		// TV[N] and DRC[N] blocks instead of mixing DRC[N-1] (12 ms stale echo) onto TV[N].
 		AXOut_SubmitDRCFrame(0);
+		AXOut_SubmitTVFrame(0);
 
 		__AXIstIsProcessingFrame.store(false);
 	}

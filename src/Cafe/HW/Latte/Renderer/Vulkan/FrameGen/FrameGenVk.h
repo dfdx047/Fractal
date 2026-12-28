@@ -134,6 +134,7 @@ private:
 	bool m_zfgUsingLiteFallback{false};
 	bool m_zfgAllocated{false};
 	FrameGenSettings::ZeroFgPreset m_zfgBuiltPreset{FrameGenSettings::ZeroFgPreset::ReallyZero};
+	FrameGenSettings::ZeroFgBackend m_zfgBuiltBackend{FrameGenSettings::ZeroFgBackend::Auto};
 	VkExtent2D m_zfgWorkExtent{};
 	std::array<ZfgTarget, kZfgHistCount> m_zfgHist{};
 	std::array<ZfgTarget, kZfgOutCount> m_zfgOut{};

@@ -2,13 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Cafe/HW/Latte/Renderer/Vulkan/FrameGen/FrameGenPacer.h"
+#include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
 #include "config/CemuConfig.h"
 
+#include <atomic>
 #include <cmath>
 
 namespace FrameGenSettings
 {
+	namespace
+	{
+		std::atomic<float> s_displayRefreshHz{60.0f};
+	}
+
+	void SetDisplayRefreshRate(float hz)
+	{
+		if (hz >= 30.0f && hz <= 360.0f)
+			s_displayRefreshHz.store(hz, std::memory_order_relaxed);
+	}
+
+	float DisplayRefreshRate()
+	{
+		static const sint64 s_overrideHz = PerfLog::Tunable("display_refresh_hz", 0);
+		if (s_overrideHz >= 30 && s_overrideHz <= 360)
+			return static_cast<float>(s_overrideHz);
+		return s_displayRefreshHz.load(std::memory_order_relaxed);
+	}
 	bool IsEnabled()
 	{
 		static const sint64 s_zfgTunable = PerfLog::Tunable("zerofg_mode", -1);
@@ -38,6 +59,19 @@ namespace FrameGenSettings
 		if (raw == 3)
 			return ZeroFgPreset::ZeroLight;
 		return ZeroFgPreset::ReallyZero;
+	}
+
+	ZeroFgBackend ZeroFgBackendMode()
+	{
+		static const sint64 s_backendTunable = PerfLog::Tunable("zerofg_backend", -1);
+		const sint32 raw = (s_backendTunable >= 0 && s_backendTunable <= 2)
+			? static_cast<sint32>(s_backendTunable)
+			: GetConfig().frame_gen.zerofg_backend.GetValue();
+		if (raw == 1)
+			return ZeroFgBackend::Compat;
+		if (raw == 2)
+			return ZeroFgBackend::Lite;
+		return ZeroFgBackend::Auto;
 	}
 
 	sint32 ZeroFgMaxHeight()
@@ -183,7 +217,36 @@ FrameGenPlan FrameGenPacer::Plan(size_t capacity)
 
 	if (targetRate == 0.0f)
 	{
-		m_limit = std::min(FrameGenSettings::Generations(), ceiling);
+		size_t desired = std::min(FrameGenSettings::Generations(), ceiling);
+		// Safe display refresh-rate cap: FIFO presentation stalls and halves game speed if
+		// baseRate * (generations + 1) exceeds the real display refresh rate (e.g. 60 FPS x 2x
+		// or 30 FPS x 3x/4x on a 60 Hz screen). Clamp smoothly to the display's maximum Hz!
+		static const sint64 s_ignoreCap = PerfLog::Tunable("zerofg_ignore_display_cap", 0);
+		if (s_ignoreCap == 0 && m_smoothedInterval > 0.0f)
+		{
+			const float displayHz = FrameGenSettings::DisplayRefreshRate();
+			const float measuredBase = std::max(10.0f, 1.0f / m_smoothedInterval);
+			// Anchor cap against the guest's true expected render rate (60 Hz for swapInterval=1 without Smart30
+			// render-skip; 30 Hz for native 30 FPS games or Smart30 1:2 render-skip). This breaks the self-reinforcing
+			// FIFO slowdown loop where 2x on a 60 Hz panel forces measuredBase to 30 and looks like a 30 FPS game!
+			const uint32 guestSwap = LatteGPUState.sharedArea ? LatteGPUState.sharedArea->swapInterval : 1u;
+			const float expectedBase = (guestSwap <= 1u && !Latte::SmartFramePacer_IsRenderSkipActive()) ? 60.0f : 30.0f;
+			const float baseRate = std::max(measuredBase, expectedBase);
+			const size_t maxOutputs = std::max<size_t>(1, static_cast<size_t>(std::floor((displayHz + 3.5f) / baseRate)));
+			const size_t maxSafeGen = maxOutputs > 0 ? (maxOutputs - 1) : 0;
+			if (desired > maxSafeGen)
+			{
+				static bool s_loggedCap = false;
+				if (!s_loggedCap)
+				{
+					s_loggedCap = true;
+					cemuLog_log(LogType::Force, "FrameGen: clamping multiplier {}x -> {}x to protect {:.0f} Hz display (base {:.1f} FPS, expected {:.0f} Hz)",
+						desired + 1, maxSafeGen + 1, displayHz, measuredBase, expectedBase);
+				}
+				desired = maxSafeGen;
+			}
+		}
+		m_limit = desired;
 		m_outputCredit = 0.0f;
 		m_issuedGenerations = m_limit;
 		return {m_limit, m_limit > 0};
