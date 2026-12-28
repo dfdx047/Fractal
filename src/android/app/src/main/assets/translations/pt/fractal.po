@@ -3931,3 +3931,87 @@ msgstr "Carrossel original: capa central maior e laterais escurecidas"
 
 msgid "Clean flat strip with subtle highlight and glow"
 msgstr "Faixa plana limpa com realce e brilho suaves"
+
+msgid "Performance & Frame pacing"
+msgstr "Desempenho e ritmo de quadros"
+
+msgid "SmartFramePacer"
+msgstr "SmartFramePacer"
+
+msgid "Smooth 30/40 FPS pacing without slowing down the game"
+msgstr "Ritmo suave de 30/40 FPS sem deixar o jogo em câmera lenta"
+
+msgid "Uses nearest-deadline pacing to prevent double-buffering stutter when a 60 FPS game fluctuates between 33 and 53 FPS, keeping game speed and audio at 100% while reducing GPU heat."
+msgstr "Usa ritmo por prazo mais próximo para evitar engasgos de double-buffering quando um jogo de 60 FPS oscila entre 33 e 53 FPS, mantendo velocidade e áudio em 100% e reduzindo calor na GPU."
+
+msgid "Smart 30 FPS"
+msgstr "Smart 30 FPS"
+
+msgid "Adaptive (30/60 FPS)"
+msgstr "Adaptativo (30/60 FPS)"
+
+msgid "Smart 40 FPS (120 Hz)"
+msgstr "Smart 40 FPS (120 Hz)"
+
+msgid "Dynamic resolution (DRS)"
+msgstr "Resolução dinâmica (DRS)"
+
+msgid "Automatically scales 3D resolution based on real GPU load"
+msgstr "Ajusta a resolução 3D automaticamente conforme a carga real da GPU"
+
+msgid "Lowers internal 3D render target resolution in smooth steps when GPU load exceeds the frame budget, keeping 2D menus and HUD crisp."
+msgstr "Reduz a resolução interna 3D em degraus suaves quando o tempo real de GPU passa do orçamento, mantendo menus 2D e HUD nítidos."
+
+msgid "Balanced (65%–100%)"
+msgstr "Equilibrado (65%–100%)"
+
+msgid "Aggressive (50%–100%)"
+msgstr "Agressivo (50%–100%)"
+
+msgid "Active 3D scale: {0}%"
+msgstr "Escala 3D ativa: {0}%"
+
+msgid "Engine"
+msgstr "Motor"
+
+msgid "Frame generation engine"
+msgstr "Motor de geração de quadros"
+
+msgid "ZeroFG v1.3 (Built-in)"
+msgstr "ZeroFG v1.3 (Integrado)"
+
+msgid "Lossless Scaling (DLL)"
+msgstr "Lossless Scaling (DLL)"
+
+msgid "Built-in GPU optical flow, no external DLL needed"
+msgstr "Fluxo óptico integrado na GPU, sem precisar de DLL externa"
+
+msgid "Uses shaders from your own Lossless.dll"
+msgstr "Usa shaders da sua própria Lossless.dll"
+
+msgid "ZeroFG v1.3 generates smooth intermediate frames in real time on the TV screen (e.g. 30 to 60 FPS, or 60 to 120 FPS on 120 Hz screens). Applies immediately in game."
+msgstr "O ZeroFG v1.3 gera quadros intermediários suaves em tempo real na tela da TV (ex.: 30 para 60 FPS, ou 60 para 120 FPS em telas de 120 Hz). Aplica na hora dentro do jogo."
+
+msgid "ZeroFG preset"
+msgstr "Perfil do ZeroFG"
+
+msgid "ReallyZero is fastest on Mali and mid-range Adreno; Zero gives highest quality"
+msgstr "ReallyZero é o mais rápido em Mali e Adreno intermediária; Zero entrega qualidade máxima"
+
+msgid "ReallyZero (Fast)"
+msgstr "ReallyZero (Rápido)"
+
+msgid "Zero (Quality)"
+msgstr "Zero (Qualidade)"
+
+msgid "Zero Light (Balanced)"
+msgstr "Zero Light (Equilibrado)"
+
+msgid "ZeroFG working resolution"
+msgstr "Resolução interna do ZeroFG"
+
+msgid "720p saves GPU time with sharp visuals"
+msgstr "720p economiza GPU mantendo imagem nítida"
+
+msgid "Native"
+msgstr "Nativa"

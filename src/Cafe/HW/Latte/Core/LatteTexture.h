@@ -153,6 +153,12 @@ public:
 	bool isUpdatedOnGPU{ false }; // set if any GPU-side operation modified this texture and strict one-way RAM->VRAM memory mirroring no longer applies
 	bool isHostOnlyCopy{ false }; // renderer-owned copy of another texture (not in the texture cache): the cache never deletes it, its owner does
 	bool enableReadback{ false }; // if true, texture will be mirrored back to CPU RAM under specific circumstances
+	// Dynamic Resolution Scaling (DRS) baseline metadata (preserved across scale switches)
+	bool isDrsEligible{ false };
+	bool drsBaseHasOverwrite{ false };
+	sint32 drsBaseWidth{ 0 };
+	sint32 drsBaseHeight{ 0 };
+	uint32 drsCurrentScale{ 100 };
 	// invalidation
 	bool forceInvalidate{};
 	// cache control

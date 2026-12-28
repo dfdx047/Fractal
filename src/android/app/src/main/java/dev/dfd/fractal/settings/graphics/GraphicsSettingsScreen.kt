@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.dfd.fractal.common.framegen.DrsModeChoices
+import dev.dfd.fractal.common.framegen.SmartFramePacerChoices
+import dev.dfd.fractal.common.framegen.drsModeToString
+import dev.dfd.fractal.common.framegen.smartFramePacerToString
 import dev.dfd.fractal.common.ui.components.Header
 import dev.dfd.fractal.common.ui.components.ScreenContent
 import dev.dfd.fractal.common.ui.components.SingleSelection
@@ -69,6 +73,30 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit) {
         )
 
         Header(tr("Presentation"))
+        SingleSelection(
+            label = tr("SmartFramePacer"),
+            initialChoice = NativeSettings::getSmartFramePacer,
+            onChoiceChanged = {
+                NativeSettings.setSmartFramePacer(it)
+                NativeSettings.saveSettings()
+            },
+            choiceToString = ::smartFramePacerToString,
+            choices = SmartFramePacerChoices,
+            description = tr("Smooth 30/40 FPS pacing without slowing down the game"),
+            helpText = tr("Uses nearest-deadline pacing to prevent double-buffering stutter when a 60 FPS game fluctuates between 33 and 53 FPS, keeping game speed and audio at 100% while reducing GPU heat."),
+        )
+        SingleSelection(
+            label = tr("Dynamic resolution (DRS)"),
+            initialChoice = NativeSettings::getDrsMode,
+            onChoiceChanged = {
+                NativeSettings.setDrsMode(it)
+                NativeSettings.saveSettings()
+            },
+            choiceToString = ::drsModeToString,
+            choices = DrsModeChoices,
+            description = tr("Automatically scales 3D resolution based on real GPU load"),
+            helpText = tr("Lowers internal 3D render target resolution in smooth steps when GPU load exceeds the frame budget, keeping 2D menus and HUD crisp."),
+        )
         SingleSelection(
             label = tr("VSync"),
             initialChoice = NativeSettings::getVsyncMode,

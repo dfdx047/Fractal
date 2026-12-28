@@ -23,6 +23,9 @@ public:
 	void MarkUsedInCurrentCommandBuffer() const;
 	void MarkUsedInCommandBuffer(uint64 markId) const { m_lastUseCmdBufferId = markId; }
 	bool IsUsedInCurrentCommandBuffer() const;
+
+	// Dynamic Resolution Scaling (DRS): switch active VkImage to a cached discrete tier (zero churn on revisit)
+	bool SwitchDrsScale(uint32 scalePercent);
 	
 	VkFormat GetFormat() const { return vkObjTex->m_format; }
 	VkImageAspectFlags GetImageAspect() const { return vkObjTex->m_imageAspect; }
@@ -111,6 +114,15 @@ private:
 	uint32 m_layoutsMips;
 	uint32 m_layoutsDepth;
 private:
+	struct DrsImageSlot
+	{
+		uint32 width{0};
+		uint32 height{0};
+		VKRObjectTexture* obj{nullptr};
+		std::vector<VkImageLayout> layouts;
+	};
+	std::vector<DrsImageSlot> m_drsPool; // lazily populated only when DRS actually steps across tiers
+	VkImageCreateInfo m_baseImageCreateInfo{}; // template used to lazily allocate DRS tier images
 	uint64 m_hostBytes{}; // image memory size, only with log_tex_mem
 	mutable uint64 m_lastUseCmdBufferId{}; // id + 1 of the last command buffer that used the image, 0 if none
 };

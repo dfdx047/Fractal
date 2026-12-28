@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Cafe/HW/Latte/Renderer/Vulkan/FrameGen/FrameGenPacer.h"
+#include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "config/CemuConfig.h"
 
 #include <cmath>
@@ -10,11 +11,47 @@ namespace FrameGenSettings
 {
 	bool IsEnabled()
 	{
+		static const sint64 s_zfgTunable = PerfLog::Tunable("zerofg_mode", -1);
+		if (s_zfgTunable == 0)
+			return false;
+		if (s_zfgTunable >= 1 && s_zfgTunable <= 3)
+			return true;
 		return GetConfig().frame_gen.enabled.GetValue();
+	}
+
+	Engine ActiveEngine()
+	{
+		static const sint64 s_zfgTunable = PerfLog::Tunable("zerofg_mode", -1);
+		if (s_zfgTunable >= 1 && s_zfgTunable <= 3)
+			return Engine::ZeroFG;
+		return GetConfig().frame_gen.engine.GetValue() == 1 ? Engine::Lossless : Engine::ZeroFG;
+	}
+
+	ZeroFgPreset ZeroFgMode()
+	{
+		static const sint64 s_zfgTunable = PerfLog::Tunable("zerofg_mode", -1);
+		const sint32 raw = (s_zfgTunable >= 1 && s_zfgTunable <= 3)
+			? static_cast<sint32>(s_zfgTunable)
+			: GetConfig().frame_gen.zerofg_mode.GetValue();
+		if (raw == 2)
+			return ZeroFgPreset::Zero;
+		if (raw == 3)
+			return ZeroFgPreset::ZeroLight;
+		return ZeroFgPreset::ReallyZero;
+	}
+
+	sint32 ZeroFgMaxHeight()
+	{
+		static const sint64 s_maxH = PerfLog::Tunable("zerofg_max_height", -1);
+		const sint32 raw = s_maxH >= 0 ? static_cast<sint32>(s_maxH) : GetConfig().frame_gen.zerofg_max_height.GetValue();
+		return std::max<sint32>(0, raw);
 	}
 
 	uint32 Multiplier()
 	{
+		static const sint64 s_mult = PerfLog::Tunable("zerofg_mult", 0);
+		if (s_mult >= MIN_MULTIPLIER && s_mult <= MAX_MULTIPLIER)
+			return static_cast<uint32>(s_mult);
 		return std::clamp<uint32>(GetConfig().frame_gen.multiplier.GetValue(), MIN_MULTIPLIER, MAX_MULTIPLIER);
 	}
 

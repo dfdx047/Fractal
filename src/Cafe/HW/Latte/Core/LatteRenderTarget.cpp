@@ -6,8 +6,16 @@
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 #include "Cafe/HW/Latte/Core/LatteTexture.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
 #include "Cafe/HW/Latte/Core/LatteCachedFBO.h"
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
+#include "util/helpers/helpers.h"
+#include <sched.h>
+#include <unistd.h>
+namespace coreinit { std::vector<pid_t>& OSGetSchedulerThreadIds(); }
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #include "util/highresolutiontimer/HighResolutionTimer.h"
 #include "Cafe/GraphicPack/GraphicPack2.h"
@@ -705,13 +713,66 @@ void LatteRenderTarget_trackUpdates()
 
 void LatteRenderTarget_itHLESwapScanBuffer()
 {
+	static std::chrono::steady_clock::time_point s_prevFrameEnd{};
 	performanceMonitor.cycle[performanceMonitor.cycleIndex].frameCounter++;
 	if(LatteGPUState.frameCounter > 5)
 		performanceMonitor.gpuTime_frameTime.endMeasuring();
 	LattePerformanceMonitor_frameEnd();
 	FrameBenchmarkHelper::FrameEnd();
 	LatteGPUState.frameCounter++;
+	const auto swapStart = std::chrono::steady_clock::now();
+	if (s_prevFrameEnd.time_since_epoch().count() != 0)
+	{
+		const uint64 renderNs = static_cast<uint64>(
+			std::chrono::duration_cast<std::chrono::nanoseconds>(swapStart - s_prevFrameEnd).count());
+		LatteDRS::ReportFallbackRenderNs(renderNs);
+	}
 	g_renderer->SwapBuffers(true, true);
+	s_prevFrameEnd = std::chrono::steady_clock::now();
+
+	// DRS end-of-frame evaluation (clean frame boundary, zero mid-frame reallocation)
+	const uint32 guestSwapInterval = LatteGPUState.sharedArea ? LatteGPUState.sharedArea->swapInterval : 1u;
+	if (LatteDRS::EndOfFrameUpdate(guestSwapInterval, Latte::SmartFramePacer_IsLocked()))
+	{
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->ApplyDrsScale(LatteDRS::GetCurrentScalePercent());
+	}
+
+	// Dynamic Prime-core battery saver pacing (e.g. Snapdragon 8 Elite on Odin 3):
+	// When save_battery is enabled and SmartFramePacer is active, keep threads off Prime cores while
+	// headroom is comfortable and release Prime cores only when the pacer margin tightens.
+	if ((LatteGPUState.frameCounter & 31u) == 0u)
+	{
+		static const uint64 s_noPrimeMask = GetSaveBatteryCoreMask();
+		static int s_lastPrimeReleased = -1;
+		if (s_noPrimeMask != 0 && GetConfig().save_battery.GetValue() &&
+			Latte::SmartFramePacer_GetEffectiveMode() != Latte::SmartFramePacerMode::Off)
+		{
+			const int releasePrime = Latte::SmartFramePacer_HasComfortableHeadroom() ? 0 : 1;
+			if (releasePrime != s_lastPrimeReleased)
+			{
+				s_lastPrimeReleased = releasePrime;
+				cpu_set_t set;
+				CPU_ZERO(&set);
+				if (releasePrime)
+				{
+					const long ncpus = std::min<long>(sysconf(_SC_NPROCESSORS_CONF), CPU_SETSIZE);
+					for (long c = 0; c < ncpus; ++c)
+						CPU_SET(c, &set);
+				}
+				else
+				{
+					for (int c = 0; c < 64 && c < CPU_SETSIZE; ++c)
+						if (s_noPrimeMask & (1ull << c))
+							CPU_SET(c, &set);
+				}
+				sched_setaffinity(0, sizeof(set), &set);
+				for (pid_t tid : coreinit::OSGetSchedulerThreadIds())
+					sched_setaffinity(tid, sizeof(set), &set);
+				cemuLog_log(LogType::Force, "SmartFramePacer: save_battery prime cores {}", releasePrime ? "released (heavy load)" : "parked (comfortable headroom)");
+			}
+		}
+	}
 
 	catchOpenGLError();
 	performanceMonitor.gpuTime_frameTime.beginMeasuring();
@@ -906,6 +967,10 @@ void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, s
 
 void LatteRenderTarget_copyToBackbuffer(LatteTextureView* textureView, bool isPadView)
 {
+	// SmartFramePacer: skip TV presentation on excess burst frames while keeping guest clock/audio at 100%
+	if (!isPadView && !Latte::SmartFramePacer_EvaluateTVSwap())
+		return;
+
 	// make sure texture is updated to latest data in cache
 	LatteTexture_UpdateDataToLatest(textureView->baseTexture);
 	// mark source texture as still in use

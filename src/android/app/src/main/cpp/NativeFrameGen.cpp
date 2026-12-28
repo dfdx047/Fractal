@@ -87,3 +87,45 @@ Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setFlowScale([[maybe_unused]
 {
 	GetConfig().frame_gen.flow_scale = flowScale <= 0 ? 0 : std::clamp<sint32>(flowScale, 25, 100);
 }
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getEngine([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return static_cast<jint>(FrameGenSettings::ActiveEngine());
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setEngine([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint engine)
+{
+	GetConfig().frame_gen.engine = std::clamp<sint32>(engine, 0, 1);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getZeroFgMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return static_cast<jint>(FrameGenSettings::ZeroFgMode());
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setZeroFgMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mode)
+{
+	GetConfig().frame_gen.zerofg_mode = std::clamp<sint32>(mode, 1, 3);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getZeroFgMaxHeight([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return FrameGenSettings::ZeroFgMaxHeight();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_setZeroFgMaxHeight([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint maxHeight)
+{
+	GetConfig().frame_gen.zerofg_max_height = std::max<sint32>(0, maxHeight);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jfloat JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeFrameGen_getPresentedFps([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return FrameGenVk::GetPresentedFps();
+}

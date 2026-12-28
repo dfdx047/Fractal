@@ -66,14 +66,24 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.dfd.fractal.common.framegen.DrsModeChoices
+import dev.dfd.fractal.common.framegen.FrameGenEngineChoices
 import dev.dfd.fractal.common.framegen.FrameGenFlowScaleChoices
 import dev.dfd.fractal.common.framegen.FrameGenMultiplierChoices
 import dev.dfd.fractal.common.framegen.FrameGenTargetRateChoices
+import dev.dfd.fractal.common.framegen.SmartFramePacerChoices
+import dev.dfd.fractal.common.framegen.ZeroFgMaxHeightChoices
+import dev.dfd.fractal.common.framegen.ZeroFgModeChoices
+import dev.dfd.fractal.common.framegen.drsModeToString
+import dev.dfd.fractal.common.framegen.frameGenEngineToString
 import dev.dfd.fractal.common.framegen.frameGenFlowScaleToString
 import dev.dfd.fractal.common.framegen.frameGenMultiplierToString
 import dev.dfd.fractal.common.framegen.frameGenRuntimeStatusToString
 import dev.dfd.fractal.common.framegen.frameGenTargetRateToString
 import dev.dfd.fractal.common.framegen.hasLosslessDll
+import dev.dfd.fractal.common.framegen.smartFramePacerToString
+import dev.dfd.fractal.common.framegen.zeroFgMaxHeightToString
+import dev.dfd.fractal.common.framegen.zeroFgModeToString
 import dev.dfd.fractal.common.ui.fractal.SierpinskiMark
 import dev.dfd.fractal.common.ui.fractal.StatusChip
 import dev.dfd.fractal.common.ui.fractal.focusRing
@@ -475,16 +485,60 @@ private const val HUD_SIZE_STEPS = 14
 /** 0% to 100% in steps of 5. */
 private const val HUD_OPACITY_STEPS = 19
 
-/** Lossless Scaling frame generation (ported from Cemu Plus). Changes apply to the running game and are saved. */
+/** SmartFramePacer, Dynamic Resolution (DRS), and ZeroFG v1.3 / Lossless Scaling. Changes apply live. */
 @Composable
 private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
+    MenuSection(tr("Performance & Frame pacing"))
+    var smartPacer by remember(isOpen) { mutableIntStateOf(NativeSettings.getSmartFramePacer()) }
+    var drsMode by remember(isOpen) { mutableIntStateOf(NativeSettings.getDrsMode()) }
+    var drsScale by remember(isOpen) { mutableIntStateOf(NativeSettings.getDrsCurrentScalePercent()) }
+
+    MenuChoiceRow(
+        title = tr("SmartFramePacer"),
+        description = tr("Smooth 30/40 FPS pacing without slowing down the game"),
+        choices = SmartFramePacerChoices.map { it to smartFramePacerToString(it) },
+        selected = smartPacer,
+        onSelect = { value ->
+            smartPacer = value
+            NativeSettings.setSmartFramePacer(value)
+            NativeSettings.saveSettings()
+        },
+    )
+    MenuChoiceRow(
+        title = tr("Dynamic resolution (DRS)"),
+        description = if (drsMode != NativeSettings.DrsMode.OFF) tr("Active 3D scale: {0}%", drsScale)
+        else tr("Automatically scales 3D resolution based on real GPU load"),
+        choices = DrsModeChoices.map { it to drsModeToString(it) },
+        selected = drsMode,
+        onSelect = { value ->
+            drsMode = value
+            NativeSettings.setDrsMode(value)
+            NativeSettings.saveSettings()
+        },
+    )
+
     MenuSection(tr("Frame generation"))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var engine by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getEngine()) }
+    var zeroFgMode by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getZeroFgMode()) }
+    var zeroFgMaxHeight by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getZeroFgMaxHeight()) }
     var isDllInstalled by remember(isOpen) { mutableStateOf(hasLosslessDll()) }
     var importMessage by remember { mutableStateOf<String?>(null) }
-    val initialEnabled = remember { NativeFrameGen.isEnabled() }
-    // the DLL can be imported from here too; it is kept for every game, like from the settings
+    val initialLsfgEnabled = remember { NativeFrameGen.isEnabled() && NativeFrameGen.getEngine() == NativeFrameGen.Engine.LOSSLESS }
+    val isZeroFg = engine == NativeFrameGen.Engine.ZEROFG
+
+    MenuChoiceRow(
+        title = tr("Engine"),
+        choices = FrameGenEngineChoices.map { it to frameGenEngineToString(it) },
+        selected = engine,
+        onSelect = { value ->
+            engine = value
+            NativeFrameGen.setEngine(value)
+            NativeSettings.saveSettings()
+        },
+    )
+
     val dllPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         importMessage = tr("Installing…")
@@ -495,7 +549,7 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
             else tr("Could not install Lossless.dll: {0}", losslessDllStatusToString(status))
         }
     }
-    if (!isDllInstalled) {
+    if (!isZeroFg && !isDllInstalled) {
         MenuActionRow(
             icon = FractalIcons.Layers,
             title = tr("Import Lossless.dll"),
@@ -513,10 +567,10 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
     var flowScale by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getFlowScale()) }
     var runtimeStatus by remember(isOpen) { mutableIntStateOf(NativeFrameGen.getRuntimeStatus()) }
 
-    LaunchedEffect(isOpen, enabled) {
-        // only polled while the menu is open
-        while (isOpen && enabled) {
+    LaunchedEffect(isOpen, enabled, drsMode) {
+        while (isOpen && (enabled || drsMode != NativeSettings.DrsMode.OFF)) {
             runtimeStatus = NativeFrameGen.getRuntimeStatus()
+            drsScale = NativeSettings.getDrsCurrentScalePercent()
             delay(1000)
         }
     }
@@ -534,7 +588,7 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
             (frameGenContext as? EmulationActivity)?.updatePreferredRefreshRate()
         },
     )
-    if (enabled != initialEnabled) {
+    if (!isZeroFg && enabled && !initialLsfgEnabled) {
         MenuActionRow(
             icon = FractalIcons.Refresh,
             title = tr("Restart game"),
@@ -543,6 +597,28 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
         )
     }
     if (!enabled) return
+    if (isZeroFg) {
+        MenuChoiceRow(
+            title = tr("ZeroFG preset"),
+            choices = ZeroFgModeChoices.map { it to zeroFgModeToString(it) },
+            selected = zeroFgMode,
+            onSelect = { value ->
+                zeroFgMode = value
+                NativeFrameGen.setZeroFgMode(value)
+                NativeSettings.saveSettings()
+            },
+        )
+        MenuChoiceRow(
+            title = tr("ZeroFG working resolution"),
+            choices = ZeroFgMaxHeightChoices.map { it to zeroFgMaxHeightToString(it) },
+            selected = zeroFgMaxHeight,
+            onSelect = { value ->
+                zeroFgMaxHeight = value
+                NativeFrameGen.setZeroFgMaxHeight(value)
+                NativeSettings.saveSettings()
+            },
+        )
+    }
     MenuChoiceRow(
         title = tr("Mode"),
         description = tr("Fixed multiplies every frame; adaptive generates what is missing to reach the target"),
@@ -566,17 +642,19 @@ private fun FrameGenMenuSection(isOpen: Boolean, onRestartGame: () -> Unit) {
             },
         )
     }
-    MenuChoiceRow(
-        title = tr("Motion estimation resolution"),
-        description = tr("Lower is cheaper on the GPU"),
-        choices = FrameGenFlowScaleChoices.map { it to frameGenFlowScaleToString(it) },
-        selected = flowScale,
-        onSelect = { value ->
-            flowScale = value
-            NativeFrameGen.setFlowScale(value)
-            NativeSettings.saveSettings()
-        },
-    )
+    if (!isZeroFg) {
+        MenuChoiceRow(
+            title = tr("Motion estimation resolution"),
+            description = tr("Lower is cheaper on the GPU"),
+            choices = FrameGenFlowScaleChoices.map { it to frameGenFlowScaleToString(it) },
+            selected = flowScale,
+            onSelect = { value ->
+                flowScale = value
+                NativeFrameGen.setFlowScale(value)
+                NativeSettings.saveSettings()
+            },
+        )
+    }
 }
 
 @Composable

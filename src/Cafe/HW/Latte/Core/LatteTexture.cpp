@@ -2,6 +2,7 @@
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #include "Cafe/HW/Latte/Core/LatteTexture.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
@@ -1483,6 +1484,25 @@ LatteTexture::LatteTexture(Latte::E_DIM dim, MPTR physAddress, MPTR physMipAddre
 		}
 	}
 	this->enableReadback = LatteTexture_ShouldEnableReadback(physAddress, format, tileMode, width, height, depth, mipLevels, isDepth);
+
+	// Dynamic Resolution Scaling (DRS): record un-DRS'd base size and apply current scale if eligible
+	this->drsBaseHasOverwrite = this->overwriteInfo.hasResolutionOverwrite;
+	this->drsBaseWidth = this->drsBaseHasOverwrite ? this->overwriteInfo.width : (sint32)width;
+	this->drsBaseHeight = this->drsBaseHasOverwrite ? this->overwriteInfo.height : (sint32)height;
+	this->drsCurrentScale = 100;
+	this->isDrsEligible = LatteDRS::IsTextureEligible(dim, format, tileMode, (uint32)this->drsBaseWidth, (uint32)this->drsBaseHeight, depth, mipLevels, isDepth, this->enableReadback);
+	if (this->isDrsEligible && LatteDRS::IsEnabled())
+	{
+		const uint32 scalePct = LatteDRS::GetCurrentScalePercent();
+		if (scalePct < 100)
+		{
+			this->overwriteInfo.hasResolutionOverwrite = true;
+			this->overwriteInfo.width = LatteDRS::ScaleDimension(this->drsBaseWidth, scalePct);
+			this->overwriteInfo.height = LatteDRS::ScaleDimension(this->drsBaseHeight, scalePct);
+			this->overwriteInfo.depth = this->drsBaseHasOverwrite ? this->overwriteInfo.depth : (sint32)depth;
+			this->drsCurrentScale = scalePct;
+		}
+	}
 
 	// calculate number of potential mip levels (from effective size)
 	sint32 effectiveWidth = width;

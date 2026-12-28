@@ -147,11 +147,16 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	async_compile = graphic.get("AsyncCompile", async_compile);
 	perf_log = graphic.get("PerformanceLog", false);
 	vk_accurate_barriers = graphic.get("vkAccurateBarriers", true); // this used to be "VulkanAccurateBarriers" but because we changed the default to true in 1.27.1 the option name had to be changed
+	smart_frame_pacer = std::clamp(graphic.get("SmartFramePacer", 0), 0, 3);
+	drs_mode = std::clamp(graphic.get("DRSMode", 0), 0, 2);
 
 	auto frame_gen_node = graphic.get("FrameGen");
 	if (frame_gen_node.valid())
 	{
 		frame_gen.enabled = frame_gen_node.get("Enabled", false);
+		frame_gen.engine = std::clamp(frame_gen_node.get("Engine", 0), 0, 1);
+		frame_gen.zerofg_mode = std::clamp(frame_gen_node.get("ZeroFGMode", 1), 1, 3);
+		frame_gen.zerofg_max_height = std::max(0, frame_gen_node.get("ZeroFGMaxHeight", 720));
 		frame_gen.multiplier = frame_gen_node.get("Multiplier", 2);
 		frame_gen.target_rate = frame_gen_node.get("TargetRate", 0);
 		frame_gen.flow_scale = frame_gen_node.get("FlowScale", 0);
@@ -382,9 +387,14 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	graphic.set("AsyncCompile", async_compile.GetValue());
 	graphic.set("PerformanceLog", perf_log.GetValue());
 	graphic.set("vkAccurateBarriers", vk_accurate_barriers);
+	graphic.set("SmartFramePacer", smart_frame_pacer.GetValue());
+	graphic.set("DRSMode", drs_mode.GetValue());
 
 	auto frame_gen_node = graphic.set("FrameGen");
 	frame_gen_node.set("Enabled", frame_gen.enabled.GetValue());
+	frame_gen_node.set("Engine", frame_gen.engine.GetValue());
+	frame_gen_node.set("ZeroFGMode", frame_gen.zerofg_mode.GetValue());
+	frame_gen_node.set("ZeroFGMaxHeight", frame_gen.zerofg_max_height.GetValue());
 	frame_gen_node.set("Multiplier", frame_gen.multiplier.GetValue());
 	frame_gen_node.set("TargetRate", frame_gen.target_rate.GetValue());
 	frame_gen_node.set("FlowScale", frame_gen.flow_scale.GetValue());

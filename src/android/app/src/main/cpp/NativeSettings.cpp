@@ -2,6 +2,8 @@
 #include "audio/IAudioAPI.h"
 #include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
 #include "config/NetworkSettings.h"
 
 extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
@@ -240,6 +242,43 @@ extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeSettings_setVsyncMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint vsync_mode)
 {
 	GetConfig().vsync = vsync_mode;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_getSmartFramePacer([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return GetConfig().smart_frame_pacer.GetValue();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_setSmartFramePacer([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mode)
+{
+	GetConfig().smart_frame_pacer = std::clamp<sint32>(mode, 0, 3);
+	Latte::SmartFramePacer_Reset();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_getDrsMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return GetConfig().drs_mode.GetValue();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_setDrsMode([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mode)
+{
+	GetConfig().drs_mode = std::clamp<sint32>(mode, 0, 2);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_getDrsCurrentScalePercent([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return static_cast<jint>(LatteDRS::GetCurrentScalePercent());
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_hasSmartPacerHeadroom([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return Latte::SmartFramePacer_HasComfortableHeadroom();
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL

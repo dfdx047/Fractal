@@ -2,6 +2,9 @@
 #include <mutex>
 #include <atomic>
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
+#include "Cafe/HW/Latte/Core/LatteShader.h"
+#include "Cafe/HW/Latte/Core/LatteCachedFBO.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureViewVk.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
@@ -142,6 +145,7 @@ LatteTextureVk::LatteTextureVk(class VulkanRenderer* vkRenderer, Latte::E_DIM di
 
 	vkObjTex->m_flags = imageInfo.flags;
 	vkObjTex->m_format = imageInfo.format;
+	m_baseImageCreateInfo = imageInfo;
 
 	// init layout array
 	m_layoutsMips = std::max(mipLevels, 1u); // todo - use effective mip count
@@ -172,8 +176,129 @@ LatteTextureVk::~LatteTextureVk()
 		s_texHostBytes.fetch_sub(m_hostBytes);
 		s_texHostCount.fetch_sub(1);
 	}
+	for (auto& slot : m_drsPool)
+	{
+		if (slot.obj && slot.obj != vkObjTex)
+			VulkanRenderer::GetInstance()->ReleaseDestructibleObject(slot.obj);
+	}
+	m_drsPool.clear();
 	VulkanRenderer::GetInstance()->ReleaseDestructibleObject(vkObjTex);
 	vkObjTex = nullptr;
+}
+
+bool LatteTextureVk::SwitchDrsScale(uint32 scalePercent)
+{
+	if (!isDrsEligible || isHostOnlyCopy || !vkObjTex)
+		return false;
+	const sint32 newW = LatteDRS::ScaleDimension(drsBaseWidth, scalePercent);
+	const sint32 newH = LatteDRS::ScaleDimension(drsBaseHeight, scalePercent);
+	sint32 curW = 0, curH = 0;
+	GetEffectiveSize(curW, curH, 0);
+	if (newW == curW && newH == curH)
+	{
+		drsCurrentScale = scalePercent;
+		return false;
+	}
+
+	// Save current image into the DRS pool before switching (so returning to this tier never reallocates!)
+	auto saveCurrentToPool = [&]() {
+		for (auto& slot : m_drsPool)
+		{
+			if (slot.obj == vkObjTex)
+			{
+				slot.width = (uint32)curW;
+				slot.height = (uint32)curH;
+				slot.layouts = m_layouts;
+				return;
+			}
+		}
+		DrsImageSlot slot{};
+		slot.width = (uint32)curW;
+		slot.height = (uint32)curH;
+		slot.obj = vkObjTex;
+		slot.layouts = m_layouts;
+		m_drsPool.emplace_back(std::move(slot));
+	};
+	saveCurrentToPool();
+
+	// Find or lazily create the target resolution slot
+	DrsImageSlot* targetSlot = nullptr;
+	for (auto& slot : m_drsPool)
+	{
+		if (slot.width == (uint32)newW && slot.height == (uint32)newH && slot.obj)
+		{
+			targetSlot = &slot;
+			break;
+		}
+	}
+	if (!targetSlot)
+	{
+		VkImageCreateInfo ci = m_baseImageCreateInfo;
+		ci.extent.width = (uint32)newW;
+		ci.extent.height = (uint32)newH;
+		VKRObjectTexture* newObj = new VKRObjectTexture();
+		newObj->m_imageAspect = vkObjTex->m_imageAspect;
+		newObj->m_flags = ci.flags;
+		newObj->m_format = ci.format;
+		if (vkCreateImage(m_vkr->GetLogicalDevice(), &ci, nullptr, &newObj->m_image) != VK_SUCCESS)
+		{
+			delete newObj;
+			return false;
+		}
+		newObj->m_allocation = m_vkr->GetMemoryManager()->imageMemoryAllocate(newObj->m_image);
+		if (!newObj->m_allocation)
+		{
+			vkDestroyImage(m_vkr->GetLogicalDevice(), newObj->m_image, nullptr);
+			newObj->m_image = VK_NULL_HANDLE;
+			delete newObj;
+			return false;
+		}
+		DrsImageSlot slot{};
+		slot.width = (uint32)newW;
+		slot.height = (uint32)newH;
+		slot.obj = newObj;
+		slot.layouts.assign(m_layouts.size(), VK_IMAGE_LAYOUT_UNDEFINED);
+		m_drsPool.emplace_back(std::move(slot));
+		targetSlot = &m_drsPool.back();
+	}
+
+	// Tear down self-dep copies, surface copy FBOs, cached FBOs, and view caches referencing old image
+	for (LatteTextureViewVk* v : m_selfDepCopyViews)
+		delete v;
+	m_selfDepCopyViews.clear();
+	if (m_selfDepCopy)
+	{
+		delete m_selfDepCopy;
+		m_selfDepCopy = nullptr;
+	}
+	m_vkr->surfaceCopy_notifyTextureRelease(this);
+
+	for (LatteTextureView* baseViewItr : views)
+	{
+		while (!baseViewItr->list_associatedFbo.empty())
+			LatteMRT::DeleteCachedFBO(baseViewItr->list_associatedFbo[0]);
+		static_cast<LatteTextureViewVk*>(baseViewItr)->ResetCachedViewsForDrs();
+	}
+
+	// Swap active image and update effective resolution metadata
+	vkObjTex = targetSlot->obj;
+	m_layouts = targetSlot->layouts;
+	drsCurrentScale = scalePercent;
+	if (scalePercent < 100 || drsBaseHasOverwrite)
+	{
+		overwriteInfo.hasResolutionOverwrite = true;
+		overwriteInfo.width = newW;
+		overwriteInfo.height = newH;
+		if (!drsBaseHasOverwrite)
+			overwriteInfo.depth = depth;
+	}
+	else
+	{
+		overwriteInfo.hasResolutionOverwrite = false;
+		overwriteInfo.width = width;
+		overwriteInfo.height = height;
+	}
+	return true;
 }
 
 LatteTextureView* LatteTextureVk::CreateView(Latte::E_DIM dim, Latte::E_GX2SURFFMT format, sint32 firstMip, sint32 mipCount, sint32 firstSlice, sint32 sliceCount)

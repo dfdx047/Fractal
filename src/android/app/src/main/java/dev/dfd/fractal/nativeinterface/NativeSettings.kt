@@ -56,6 +56,37 @@ object NativeSettings {
     @JvmStatic
     external fun setVsyncMode(value: Int)
 
+    object SmartFramePacerMode {
+        const val OFF: Int = 0
+        const val SMART_30: Int = 1
+        const val ADAPTIVE: Int = 2
+        const val SMART_40: Int = 3
+    }
+
+    @JvmStatic
+    external fun getSmartFramePacer(): Int
+
+    @JvmStatic
+    external fun setSmartFramePacer(value: Int)
+
+    object DrsMode {
+        const val OFF: Int = 0
+        const val BALANCED: Int = 1
+        const val AGGRESSIVE: Int = 2
+    }
+
+    @JvmStatic
+    external fun getDrsMode(): Int
+
+    @JvmStatic
+    external fun setDrsMode(value: Int)
+
+    @JvmStatic
+    external fun getDrsCurrentScalePercent(): Int
+
+    @JvmStatic
+    external fun hasSmartPacerHeadroom(): Boolean
+
     object FullscreenScaling {
         const val KEEP_ASPECT_RATIO: Int = 0
         const val STRETCH: Int = 1

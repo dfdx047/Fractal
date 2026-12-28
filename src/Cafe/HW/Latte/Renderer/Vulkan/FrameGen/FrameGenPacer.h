@@ -11,7 +11,23 @@ namespace FrameGenSettings
 	constexpr uint32 MIN_MULTIPLIER = 2;
 	constexpr uint32 MAX_MULTIPLIER = 4;
 
+	enum class Engine : sint32
+	{
+		ZeroFG = 0,   // Built-in ZeroFG v1.3.0 (no external DLL required)
+		Lossless = 1, // User-supplied Lossless.dll
+	};
+
+	enum class ZeroFgPreset : sint32
+	{
+		ReallyZero = 1, // Fast dense optical flow (recommended for Mali & mid-range Adreno)
+		Zero = 2,       // Layered quality engine RC7 (recommended for Adreno 830 / high-end)
+		ZeroLight = 3,  // Lighter layered engine (40% faster than full Zero)
+	};
+
 	bool IsEnabled();
+	Engine ActiveEngine();
+	ZeroFgPreset ZeroFgMode();
+	sint32 ZeroFgMaxHeight();
 	uint32 Multiplier();
 	uint32 TargetRate(); // 0 = fixed multiplier
 	sint32 FlowScalePercentage(); // 0 = auto

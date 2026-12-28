@@ -108,6 +108,39 @@ LatteTextureViewVk::~LatteTextureViewVk()
 	}
 }
 
+void LatteTextureViewVk::ResetCachedViewsForDrs()
+{
+	while (!list_descriptorSets.empty())
+		delete list_descriptorSets[0];
+
+	if (auto* vkr = VulkanRenderer::GetInstance())
+	{
+		if (m_smallCacheView0)
+		{
+			vkr->ReleaseDestructibleObject(m_smallCacheView0);
+			m_smallCacheView0 = nullptr;
+			m_smallCacheSwizzle0 = CACHE_EMPTY_ENTRY;
+		}
+		if (m_smallCacheView1)
+		{
+			vkr->ReleaseDestructibleObject(m_smallCacheView1);
+			m_smallCacheView1 = nullptr;
+			m_smallCacheSwizzle1 = CACHE_EMPTY_ENTRY;
+		}
+		if (m_identityView)
+		{
+			vkr->ReleaseDestructibleObject(m_identityView);
+			m_identityView = nullptr;
+		}
+		if (m_fallbackCache)
+		{
+			for (auto& itr : *m_fallbackCache)
+				vkr->ReleaseDestructibleObject(itr.second);
+			m_fallbackCache->clear();
+		}
+	}
+}
+
 VKRObjectTextureView* LatteTextureViewVk::CreateView(VkComponentSwizzle r, VkComponentSwizzle g, VkComponentSwizzle b, VkComponentSwizzle a)
 {
 	VkImageViewCreateInfo viewInfo{};

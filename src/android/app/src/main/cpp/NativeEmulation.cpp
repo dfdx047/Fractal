@@ -2,6 +2,9 @@
 #include "AndroidInputHelpers.h"
 #include "Cafe/CafeSystem.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/FrameGen/FrameGenVk.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
@@ -450,6 +453,8 @@ Java_dev_dfd_fractal_nativeinterface_NativeEmulation_prepareTitle([[maybe_unused
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeEmulation_launchTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {
+	Latte::SmartFramePacer_Reset();
+	LatteDRS::Reset();
 	CafeSystem::LaunchForegroundTitle();
 }
 
@@ -493,11 +498,14 @@ extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeEmulation_getHudStats(JNIEnv* env, [[maybe_unused]] jclass clazz, jfloatArray out)
 {
 	const LatteOverlayHudStats stats = LatteOverlay_GetHudStats();
+	const bool fgActive = stats.frameGenActive || FrameGenVk::GetRuntimeStatus() == FrameGenRuntimeStatus::Active;
+	const float zfgFps = FrameGenVk::GetPresentedFps();
+	const float presentedFps = (fgActive && zfgFps > 0.5f) ? zfgFps : (float)stats.presentedFps;
 	const jfloat values[] = {
 		(jfloat)stats.fps,
-		(jfloat)stats.presentedFps,
+		(jfloat)presentedFps,
 		(jfloat)stats.frameGenRatio,
-		stats.frameGenActive ? 1.0f : 0.0f,
+		fgActive ? 1.0f : 0.0f,
 		(jfloat)stats.drawCallsPerFrame,
 		(jfloat)stats.fastDrawCallsPerFrame,
 		stats.cpuUsage,

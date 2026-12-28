@@ -1,5 +1,6 @@
 #include <unordered_set>
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/FrameGen/LosslessDll.h"
@@ -231,6 +232,15 @@ void VulkanRenderer::DetermineVendor()
 	m_relativeWriteSwitch = properties.properties.vendorID == 0x5143;
 	// Turnip for Adreno 8xx (Steven's Gen8 V39, Mesa 27.0-devel) can't compile fmadz, which NIR makes from the strict multiply
 	m_strictMulBits = m_isTurnip && std::string_view(properties.properties.deviceName).starts_with("Adreno (TM) 8");
+	// X360-0471: Adreno 8xx + Mesa Turnip preemption hang guard (keep safe robustness path)
+	m_turnipA8xxPreemptGuard = m_isTurnip && properties.properties.vendorID == 0x5143u &&
+		(((properties.properties.deviceID & 0xFF000000u) == 0x44000000u) ||
+		 std::string_view(properties.properties.deviceName).starts_with("Adreno (TM) 8"));
+	if (m_turnipA8xxPreemptGuard)
+		cemuLog_log(LogType::Force, "Vulkan: turnip_a8xx_preempt_guard active (Adreno 8xx + Mesa Turnip)");
+	m_zeroFgCaps.vendorId = properties.properties.vendorID;
+	m_zeroFgCaps.isMali = m_isMali;
+	m_zeroFgCaps.isTurnip = m_isTurnip;
 
 	// Tag GPU family so transferable *_vkpipeline.bin from an incompatible GPU family
 	// (e.g. Adreno 6xx -> Adreno 8xx where Turnip Gen8 / Qualcomm crashes in vkCreateGraphicsPipelines)
@@ -370,11 +380,49 @@ void VulkanRenderer::GetDeviceFeatures()
 		prevStruct = &r2f;
 	}
 
+	VkPhysicalDeviceProperties physDevProps{};
+	vkGetPhysicalDeviceProperties(m_physicalDevice, &physDevProps);
+	const bool vulkan13Available = (m_instanceApiVersion >= VK_API_VERSION_1_3) &&
+		(physDevProps.apiVersion >= VK_API_VERSION_1_3);
+	VkPhysicalDeviceVulkan13Features vk13f{};
+	if (vulkan13Available)
+	{
+		vk13f.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+		vk13f.pNext = prevStruct;
+		prevStruct = &vk13f;
+	}
+
 	VkPhysicalDeviceFeatures2 physicalDeviceFeatures2{};
 	physicalDeviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	physicalDeviceFeatures2.pNext = prevStruct;
 
 	vkGetPhysicalDeviceFeatures2(m_physicalDevice, &physicalDeviceFeatures2);
+
+	// ZeroFG v1.3.0 capabilities (Vulkan 1.3 + sync2 + subgroup properties)
+	m_zeroFgCaps.effectiveApiVersion = vulkan13Available
+		? VK_API_VERSION_1_3
+		: std::min(m_instanceApiVersion, physDevProps.apiVersion);
+	m_zeroFgCaps.shaderInt16 = physicalDeviceFeatures2.features.shaderInt16 != VK_FALSE;
+	m_zeroFgCaps.shaderStorageImageExtendedFormats = physicalDeviceFeatures2.features.shaderStorageImageExtendedFormats != VK_FALSE;
+	if (vulkan13Available && vk13f.synchronization2)
+	{
+		m_zeroFgCaps.synchronization2 = true;
+		m_zeroFgCaps.maintenance4 = vk13f.maintenance4 != VK_FALSE;
+		m_zeroFgCaps.subgroupSizeControl = vk13f.subgroupSizeControl != VK_FALSE;
+		m_zeroFgCaps.computeFullSubgroups = vk13f.computeFullSubgroups != VK_FALSE;
+	}
+	if (physDevProps.apiVersion >= VK_API_VERSION_1_1)
+	{
+		VkPhysicalDeviceSubgroupProperties subgroupProps{};
+		subgroupProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
+		VkPhysicalDeviceProperties2 props2{};
+		props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+		props2.pNext = &subgroupProps;
+		vkGetPhysicalDeviceProperties2(m_physicalDevice, &props2);
+		m_zeroFgCaps.subgroupSize = subgroupProps.subgroupSize;
+		m_zeroFgCaps.subgroupSupportedStages = subgroupProps.supportedStages;
+		m_zeroFgCaps.subgroupSupportedOperations = subgroupProps.supportedOperations;
+	}
 
 	{
 		auto& frameGen = m_featureControl.frameGen;
@@ -545,6 +593,7 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	}
 
 	cemuLog_log(LogType::Force, fmt::format("Vulkan instance version: {}.{}", VK_API_VERSION_MAJOR(apiVersion), VK_API_VERSION_MINOR(apiVersion)));
+	m_instanceApiVersion = apiVersion;
 
 	VkApplicationInfo app_info{};
 	app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -681,13 +730,18 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 		deviceFeatures.shaderStorageImageWriteWithoutFormat = m_featureControl.frameGen.shader_storage_image_write_without_format;
 		deviceFeatures.shaderInt16 = m_featureControl.frameGen.shader_int16;
 	}
+	else if (m_zeroFgCaps.synchronization2)
+	{
+		deviceFeatures.shaderStorageImageExtendedFormats = m_zeroFgCaps.shaderStorageImageExtendedFormats ? VK_TRUE : VK_FALSE;
+		deviceFeatures.shaderInt16 = m_zeroFgCaps.shaderInt16 ? VK_TRUE : VK_FALSE;
+	}
 
 	// perf/tuning.txt robust_device=1: robust buffer access for every pipeline and vertex input, like on drivers
 	// without VK_EXT_pipeline_robustness (diagnostics: Adreno vs Mali)
-	if (m_featureControl.deviceExtensions.pipeline_robustness && PerfLog::Tunable("robust_device", 0) != 0)
+	if (m_featureControl.deviceExtensions.pipeline_robustness && (PerfLog::Tunable("robust_device", 0) != 0 || m_turnipA8xxPreemptGuard))
 	{
 		m_featureControl.deviceExtensions.pipeline_robustness = false;
-		cemuLog_log(LogType::Force, "Vulkan: robust_device, per-pipeline robustness off");
+		cemuLog_log(LogType::Force, "Vulkan: robust_device/a8xx_guard, per-pipeline robustness off");
 	}
 	if (m_featureControl.deviceExtensions.pipeline_robustness)
 	{
@@ -787,7 +841,21 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 		vertexAttributeDivisorFeature.vertexAttributeInstanceRateDivisor = VK_TRUE;
 	}
 
-	// enable the features required by frame generation, only when it was turned on as the game started
+	// enable Vulkan 1.3 synchronization2 for built-in ZeroFG v1.3.0 when supported
+	void* const deviceExtensionFeaturesBeforeVk13 = deviceExtensionFeatures;
+	VkPhysicalDeviceVulkan13Features zeroFgVk13Feature{};
+	if (m_zeroFgCaps.synchronization2)
+	{
+		zeroFgVk13Feature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+		zeroFgVk13Feature.pNext = deviceExtensionFeatures;
+		zeroFgVk13Feature.synchronization2 = VK_TRUE;
+		zeroFgVk13Feature.maintenance4 = m_zeroFgCaps.maintenance4 ? VK_TRUE : VK_FALSE;
+		zeroFgVk13Feature.subgroupSizeControl = m_zeroFgCaps.subgroupSizeControl ? VK_TRUE : VK_FALSE;
+		zeroFgVk13Feature.computeFullSubgroups = m_zeroFgCaps.computeFullSubgroups ? VK_TRUE : VK_FALSE;
+		deviceExtensionFeatures = &zeroFgVk13Feature;
+	}
+
+	// enable the features required by Lossless Scaling frame generation, only when it was turned on as the game started
 	void* const deviceExtensionFeaturesWithoutFrameGen = deviceExtensionFeatures;
 	VkPhysicalDeviceVulkanMemoryModelFeaturesKHR memoryModelFeature{};
 	VkPhysicalDeviceShaderFloat16Int8FeaturesKHR float16Int8Feature{};
@@ -816,17 +884,18 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	VkDeviceCreateInfo createInfo = CreateDeviceCreateInfo(queueCreateInfos, deviceFeatures, deviceExtensionFeatures, used_extensions);
 
 	VkResult result = vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_logicalDevice);
-	if (result != VK_SUCCESS && m_featureControl.frameGen.enabled_on_device)
+	if (result != VK_SUCCESS && (m_featureControl.frameGen.enabled_on_device || m_zeroFgCaps.synchronization2))
 	{
-		// a driver that rejects the frame generation features must still run the game: create the device as without it
-		cemuLog_log(LogType::Force, "Vulkan: Device creation with the frame generation features failed ({}), retrying without them", (sint32)result);
+		// a driver that rejects frame generation / Vk1.3 features must still run the game
+		cemuLog_log(LogType::Force, "Vulkan: Device creation with framegen/vk13 features failed ({}), retrying without them", (sint32)result);
 		m_featureControl.frameGen.enabled_on_device = false;
+		m_zeroFgCaps.synchronization2 = false;
 		deviceFeatures.shaderStorageImageExtendedFormats = VK_FALSE;
 		deviceFeatures.shaderStorageImageReadWithoutFormat = VK_FALSE;
 		deviceFeatures.shaderStorageImageWriteWithoutFormat = VK_FALSE;
 		deviceFeatures.shaderInt16 = VK_FALSE;
 		used_extensions.clear();
-		createInfo = CreateDeviceCreateInfo(queueCreateInfos, deviceFeatures, deviceExtensionFeaturesWithoutFrameGen, used_extensions);
+		createInfo = CreateDeviceCreateInfo(queueCreateInfos, deviceFeatures, deviceExtensionFeaturesBeforeVk13, used_extensions);
 		result = vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_logicalDevice);
 	}
 	if (result != VK_SUCCESS)
@@ -851,7 +920,7 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	}
 	vkGetDeviceQueue(m_logicalDevice, m_indices.graphicsFamily, 0, &m_presentQueue);
 
-	m_frameGen = std::make_unique<FrameGenVk>(this, m_featureControl.frameGen.supported, m_featureControl.frameGen.enabled_on_device);
+	m_frameGen = std::make_unique<FrameGenVk>(this, m_featureControl.frameGen.supported, m_featureControl.frameGen.enabled_on_device, m_zeroFgCaps);
 
 	vkDestroySurfaceKHR(m_instance, surface, nullptr);
 
@@ -2407,7 +2476,7 @@ void VulkanRenderer::ProcessFinishedCommandBuffers()
 void VulkanRenderer::PerfTimestampBegin()
 {
 	m_perfQueryWritten[m_commandBufferIndex] = false;
-	if (!m_perfTimestampsSupported || !(PerfLog::IsFull() || PerfLog::GpuLoadWanted()))
+	if (!m_perfTimestampsSupported || !(PerfLog::IsFull() || PerfLog::GpuLoadWanted() || LatteDRS::IsEnabled()))
 		return;
 	if (m_perfQueryPool == VK_NULL_HANDLE)
 	{
@@ -2449,7 +2518,13 @@ void VulkanRenderer::PerfTimestampCollect(size_t commandBufferIndex)
 	ts[0] &= m_perfTimestampMask;
 	ts[1] &= m_perfTimestampMask;
 	if (ts[1] > ts[0])
-		PerfLog::GpuWork((uint64)(ts[0] * m_perfTimestampPeriodNs), (uint64)(ts[1] * m_perfTimestampPeriodNs));
+	{
+		const uint64 startNs = (uint64)(ts[0] * m_perfTimestampPeriodNs);
+		const uint64 endNs = (uint64)(ts[1] * m_perfTimestampPeriodNs);
+		PerfLog::GpuWork(startNs, endNs);
+		if (endNs > startNs)
+			LatteDRS::ReportGpuWorkNs(endNs - startNs);
+	}
 	if (s_timelineDumps > 0)
 	{
 		const uint64 a = (uint64)(ts[0] * m_perfTimestampPeriodNs), b = (uint64)(ts[1] * m_perfTimestampPeriodNs);
@@ -3761,6 +3836,9 @@ void VulkanRenderer::RecreateSwapchain(bool mainWindow, bool skipCreate)
 {
 	SubmitCommandBuffer();
 	WaitDeviceIdle();
+	// Issue #35: drain & release ZeroFG/FrameGen swapchain history cleanly across suspend/wake & surface recreation
+	if (mainWindow && m_frameGen && m_frameGen->HasResources())
+		m_frameGen->Release();
 	auto& chainInfo = GetChainInfo(mainWindow);
 
 	Vector2i size;
@@ -3938,6 +4016,8 @@ void VulkanRenderer::PresentSwapchainImage(SwapchainInfoVk& chainInfo, bool isGe
 
 	PerfLog::RenderStage presentStage("vkQueuePresentKHR");
 	VkResult result = vkQueuePresentKHR(m_presentQueue, &presentInfo);
+	if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
+		FrameGenVk::RecordPresentedFrame();
 	{
 		// the acquire fence wait and vkQueuePresentKHR (Mesa's Android WSI can wait for rendering here): gw_present_ms
 		PerfLog::GpuWaitScope waitScope(PerfLog::GpuWaitReason::Present);
@@ -4018,6 +4098,30 @@ void VulkanRenderer::SwapBuffers(bool swapTV, bool swapDRC)
 		VulkanBenchmarkPrintResults();
 		descriptorSets_evictUnused();
 	}
+}
+
+void VulkanRenderer::ApplyDrsScale(uint32 scalePercent)
+{
+	draw_endRenderPass();
+	SubmitCommandBuffer();
+	WaitDeviceIdle();
+	ProcessFinishedCommandBuffers();
+	ProcessDestructionQueue();
+
+	uint32 switched = 0;
+	auto& allTextures = LatteTexture::GetAllTextures();
+	for (LatteTexture* tex : allTextures)
+	{
+		if (!tex || !tex->isDrsEligible || tex->isHostOnlyCopy)
+			continue;
+		// Only rescale GPU-rendered 3D targets (color RTs & depth buffers); keep static CPU-uploaded 2D HUD/UI untouched
+		if (!tex->isUpdatedOnGPU && !tex->isDepth)
+			continue;
+		if (static_cast<LatteTextureVk*>(tex)->SwitchDrsScale(scalePercent))
+			++switched;
+	}
+	if (switched > 0)
+		cemuLog_log(LogType::Force, "DRS: switched {} 3D render targets to {}%", switched, scalePercent);
 }
 
 void VulkanRenderer::ClearColorbuffer(bool padView)

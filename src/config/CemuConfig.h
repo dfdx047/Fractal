@@ -431,11 +431,16 @@ struct CemuConfig
 	ConfigValue<float> userDisplayGamma { 2.2f }; // 0 = sRGB, >0 gamma
 
 	ConfigValue<bool> vk_accurate_barriers{ true };
+	ConfigValue<sint32> smart_frame_pacer{ 0 }; // 0 = off, 1 = Smart 30 FPS, 2 = Adaptive, 3 = Smart 40 FPS (120 Hz)
+	ConfigValue<sint32> drs_mode{ 0 }; // 0 = off, 1 = Balanced (65-100%), 2 = Aggressive (50-100%)
 
-	// Lossless Scaling frame generation (Vulkan, TV only, requires a user supplied Lossless.dll). Ported from Cemu Plus
+	// Frame generation (Vulkan, TV only): built-in ZeroFG v1.3.0 or optional user-supplied Lossless.dll
 	struct
 	{
 		ConfigValue<bool> enabled{ false };
+		ConfigValue<sint32> engine{ 0 }; // 0 = ZeroFG v1.3.0 (built-in), 1 = Lossless Scaling (DLL)
+		ConfigValue<sint32> zerofg_mode{ 1 }; // 1 = ReallyZero (fast), 2 = Zero (quality), 3 = Zero Light
+		ConfigValue<sint32> zerofg_max_height{ 720 }; // 720 = optimal mobile GPU/quality, 0 = native
 		ConfigValue<sint32> multiplier{ 2 }; // 2x - 4x
 		ConfigValue<sint32> target_rate{ 0 }; // 0 = fixed multiplier, otherwise adapt the multiplier to reach this rate
 		ConfigValue<sint32> flow_scale{ 0 }; // 0 = auto, otherwise optical flow resolution in percent

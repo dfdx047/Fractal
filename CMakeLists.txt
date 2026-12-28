@@ -143,4 +143,8 @@ endif()
 add_subdirectory("dependencies/libadrenotools" EXCLUDE_FROM_ALL)
 add_subdirectory("dependencies/stb" EXCLUDE_FROM_ALL)
 
+set(ZEROFG_PREBUILT_SHADERS "ON" CACHE STRING "" FORCE)
+set(ZEROFG_VULKAN_HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dependencies/Vulkan-Headers/include" CACHE PATH "" FORCE)
+add_subdirectory("dependencies/zerofg" EXCLUDE_FROM_ALL)
+
 add_subdirectory(src)

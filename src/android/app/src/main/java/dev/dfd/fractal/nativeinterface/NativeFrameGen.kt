@@ -19,7 +19,39 @@ object NativeFrameGen {
         const val RESTART_REQUIRED: Int = 5
     }
 
+    object Engine {
+        const val ZEROFG: Int = 0
+        const val LOSSLESS: Int = 1
+    }
+
+    object ZeroFgMode {
+        const val REALLY_ZERO: Int = 1
+        const val ZERO: Int = 2
+        const val ZERO_LIGHT: Int = 3
+    }
+
     const val FLOW_SCALE_AUTO: Int = 0
+
+    @JvmStatic
+    external fun getEngine(): Int
+
+    @JvmStatic
+    external fun setEngine(engine: Int)
+
+    @JvmStatic
+    external fun getZeroFgMode(): Int
+
+    @JvmStatic
+    external fun setZeroFgMode(mode: Int)
+
+    @JvmStatic
+    external fun getZeroFgMaxHeight(): Int
+
+    @JvmStatic
+    external fun setZeroFgMaxHeight(maxHeight: Int)
+
+    @JvmStatic
+    external fun getPresentedFps(): Float
 
     @JvmStatic
     external fun getLosslessDllPath(): String

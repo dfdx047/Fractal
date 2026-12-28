@@ -495,8 +495,11 @@ add_library(CemuCafe
 )
 
 target_sources(CemuCafe PRIVATE
+  HW/Latte/Core/LatteDRS.cpp
+  HW/Latte/Core/LatteDRS.h
   HW/Latte/Renderer/Vulkan/CachedFBOVk.cpp
   HW/Latte/Renderer/Vulkan/CachedFBOVk.h
+  HW/Latte/Renderer/Vulkan/SmartFramePacer.h
   HW/Latte/Renderer/Vulkan/FrameGen/FrameGenPacer.cpp
   HW/Latte/Renderer/Vulkan/FrameGen/FrameGenPacer.h
   HW/Latte/Renderer/Vulkan/FrameGen/FrameGenVk.cpp
@@ -571,6 +574,7 @@ target_link_libraries(CemuCafe PRIVATE
   CURL::libcurl
   ih264d
   zstd::zstd
+  zerofg::zerofg
   ${glslang_target}
   PUBLIC
   OpenSSL::SSL

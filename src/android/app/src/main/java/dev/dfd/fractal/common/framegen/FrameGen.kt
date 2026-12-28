@@ -12,9 +12,60 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+val FrameGenEngineChoices = listOf(NativeFrameGen.Engine.ZEROFG, NativeFrameGen.Engine.LOSSLESS)
+val ZeroFgModeChoices = listOf(
+    NativeFrameGen.ZeroFgMode.REALLY_ZERO,
+    NativeFrameGen.ZeroFgMode.ZERO,
+    NativeFrameGen.ZeroFgMode.ZERO_LIGHT,
+)
+val ZeroFgMaxHeightChoices = listOf(720, 0)
 val FrameGenMultiplierChoices = listOf(2, 3, 4)
 val FrameGenTargetRateChoices = listOf(0, 60, 90, 120)
 val FrameGenFlowScaleChoices = listOf(NativeFrameGen.FLOW_SCALE_AUTO, 50, 75, 100)
+
+val SmartFramePacerChoices = listOf(
+    NativeSettings.SmartFramePacerMode.OFF,
+    NativeSettings.SmartFramePacerMode.SMART_30,
+    NativeSettings.SmartFramePacerMode.ADAPTIVE,
+    NativeSettings.SmartFramePacerMode.SMART_40,
+)
+
+val DrsModeChoices = listOf(
+    NativeSettings.DrsMode.OFF,
+    NativeSettings.DrsMode.BALANCED,
+    NativeSettings.DrsMode.AGGRESSIVE,
+)
+
+fun frameGenEngineToString(engine: Int) = when (engine) {
+    NativeFrameGen.Engine.ZEROFG -> tr("ZeroFG v1.3 (Built-in)")
+    NativeFrameGen.Engine.LOSSLESS -> tr("Lossless Scaling (DLL)")
+    else -> tr("ZeroFG v1.3 (Built-in)")
+}
+
+fun zeroFgModeToString(mode: Int) = when (mode) {
+    NativeFrameGen.ZeroFgMode.REALLY_ZERO -> tr("ReallyZero (Fast)")
+    NativeFrameGen.ZeroFgMode.ZERO -> tr("Zero (Quality)")
+    NativeFrameGen.ZeroFgMode.ZERO_LIGHT -> tr("Zero Light (Balanced)")
+    else -> tr("ReallyZero (Fast)")
+}
+
+fun zeroFgMaxHeightToString(maxHeight: Int) =
+    if (maxHeight == 0) tr("Native") else "${maxHeight}p"
+
+fun smartFramePacerToString(mode: Int) = when (mode) {
+    NativeSettings.SmartFramePacerMode.OFF -> tr("Off")
+    NativeSettings.SmartFramePacerMode.SMART_30 -> tr("Smart 30 FPS")
+    NativeSettings.SmartFramePacerMode.ADAPTIVE -> tr("Adaptive (30/60 FPS)")
+    NativeSettings.SmartFramePacerMode.SMART_40 -> tr("Smart 40 FPS (120 Hz)")
+    else -> tr("Off")
+}
+
+fun drsModeToString(mode: Int) = when (mode) {
+    NativeSettings.DrsMode.OFF -> tr("Off")
+    NativeSettings.DrsMode.BALANCED -> tr("Balanced (65%–100%)")
+    NativeSettings.DrsMode.AGGRESSIVE -> tr("Aggressive (50%–100%)")
+    else -> tr("Off")
+}
 
 fun frameGenMultiplierToString(multiplier: Int) = "${multiplier}x"
 

@@ -258,6 +258,7 @@ public:
 	void SwapBuffers(bool swapTV = true, bool swapDRC = true) override;
 
 	void Flush(bool waitIdle = false) override;
+	void ApplyDrsScale(uint32 scalePercent);
 	void NotifyLatteCommandProcessorIdle() override;
 	void SurfaceSync(Latte::E_COHER_CNTL coher, MPTR address, uint32 size) override;
 
@@ -762,6 +763,9 @@ private:
 	bool m_isMali{false};
 	bool m_isPowerVR{false};
 	bool m_fragOnlyBarriers{false};
+	bool m_turnipA8xxPreemptGuard{false};
+	uint32 m_instanceApiVersion{VK_API_VERSION_1_1};
+	ZeroFgDeviceCaps m_zeroFgCaps{};
 	uint32 m_gpuFamilyTag{0};
 public:
 	uint32 GetGpuFamilyTag() const { return m_gpuFamilyTag; }
