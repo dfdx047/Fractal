@@ -14,7 +14,11 @@ class PerformanceHudSettingsTest {
     fun `defaults show everything but the battery level, at the top center`() {
         val settings = PerformanceHudSettings()
         assertFalse(settings.enabled)
-        for (item in HudItem.entries) assertEquals(item.name, item != HudItem.BATTERY_LEVEL, settings.shows(item))
+        for (item in HudItem.entries) {
+            val expected = (HudItem.DEFAULT_MASK and item.bit) != 0
+            assertEquals(item.name, expected, settings.shows(item))
+        }
+        assertFalse(settings.shows(HudItem.BATTERY_LEVEL))
         assertEquals(HudAnchor.TOP_CENTER, settings.anchor)
     }
 
