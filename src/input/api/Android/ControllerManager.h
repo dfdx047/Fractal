@@ -59,6 +59,8 @@ class ControllerManager
 
 	void process_axis_event(const std::string& deviceDescriptor, int nativeAxisCode, float value);
 
+	void reset_all_inputs();
+
 	void process_motion(
 		const std::string& deviceDescriptor,
 		std::chrono::steady_clock::time_point timestamp,

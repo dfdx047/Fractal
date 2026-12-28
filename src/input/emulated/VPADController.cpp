@@ -5,6 +5,7 @@
 #include "input/InputManager.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/CafeSystem.h"
+#include "Cafe/GameProfile/GameProfile.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 
 enum ControllerVPADMapping2 : uint32
@@ -369,10 +370,12 @@ void VPADController::update_motion(VPADStatus_t& status)
 
 		glm::vec3 gyroChange;
 		motionSample.getVPADGyroChange(&gyroChange[0]);
-		//const auto& gyroChange = motionSample.getVPADGyroChange();
-		status.gyroChange.x = gyroChange.x;
-		status.gyroChange.y = gyroChange.y;
-		status.gyroChange.z = gyroChange.z;
+		const float gyroSens = (g_current_game_profile && g_current_game_profile->GetGyroSensitivity().has_value())
+		                           ? std::clamp(g_current_game_profile->GetGyroSensitivity().value() / 100.0f, 0.25f, 3.0f)
+		                           : 1.0f;
+		status.gyroChange.x = gyroChange.x * gyroSens;
+		status.gyroChange.y = gyroChange.y * gyroSens;
+		status.gyroChange.z = gyroChange.z * gyroSens;
 
 		//debug_printf("GyroChange %7.2lf %7.2lf %7.2lf\n", (float)status.gyroChange.x, (float)status.gyroChange.y, (float)status.gyroChange.z);
 

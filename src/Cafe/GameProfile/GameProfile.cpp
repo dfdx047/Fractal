@@ -239,7 +239,13 @@ bool GameProfile::Load(uint64_t title_id)
 				if (option_value)
 					m_controllerProfile[i] = std::string(*option_value);
 			}
-
+			gameProfileIntegerOption_t optVal;
+			if (gameProfile_loadIntegerOption(&iniParser, "padDisplayMode", &optVal, -1, 0, 3) && optVal.isPresent)
+				m_padDisplayMode = optVal.value;
+			if (gameProfile_loadIntegerOption(&iniParser, "stickDeadzone", &optVal, -1, 0, 40) && optVal.isPresent)
+				m_stickDeadzone = optVal.value;
+			if (gameProfile_loadIntegerOption(&iniParser, "gyroSensitivity", &optVal, 100, 25, 300) && optVal.isPresent)
+				m_gyroSensitivity = optVal.value;
 		}
 		else if (boost::iequals(iniParser.GetCurrentSectionName(), "AndroidDriver"))
 		{
@@ -298,6 +304,9 @@ void GameProfile::Save(uint64_t title_id)
 		if (m_controllerProfile[i])
 			fs->writeLine(fmt::format("controller{} = {}", (i + 1), m_controllerProfile[i].value()).c_str());
 	}
+	WRITE_OPTIONAL_ENTRY(padDisplayMode);
+	WRITE_OPTIONAL_ENTRY(stickDeadzone);
+	WRITE_OPTIONAL_ENTRY(gyroSensitivity);
 
 	fs->writeLine("");
 
@@ -334,6 +343,9 @@ void GameProfile::ResetOptional()
 	// controller settings
 	for (auto& profile : m_controllerProfile)
 		profile.reset();
+	m_padDisplayMode.reset();
+	m_stickDeadzone.reset();
+	m_gyroSensitivity.reset();
 }
 
 void GameProfile::Reset()
@@ -357,4 +369,7 @@ void GameProfile::Reset()
 	// controller settings
 	for (auto& profile : m_controllerProfile)
 		profile.reset();
+	m_padDisplayMode.reset();
+	m_stickDeadzone.reset();
+	m_gyroSensitivity.reset();
 }

@@ -49,6 +49,17 @@ public:
 	[[nodiscard]] const std::array< std::optional<std::string>, 8>& GetControllerProfile() const { return m_controllerProfile; }
 	void SetControllerProfile(size_t index, std::optional<std::string> profile) { m_controllerProfile.at(index) = std::move(profile); }
 
+	// Per-game Android controller & display preferences (-1 / unset = use global default)
+	// padDisplayMode: 0=TV Only, 1=GamePad Only, 2=Lightweight PiP, 3=Physical 2nd Screen
+	[[nodiscard]] const std::optional<sint32>& GetPadDisplayMode() const { return m_padDisplayMode; }
+	void SetPadDisplayMode(std::optional<sint32> mode) { m_padDisplayMode = mode; }
+	// stickDeadzone: percent 0..40 (unset = default 10% radial deadzone)
+	[[nodiscard]] const std::optional<sint32>& GetStickDeadzone() const { return m_stickDeadzone; }
+	void SetStickDeadzone(std::optional<sint32> deadzonePercent) { m_stickDeadzone = deadzonePercent; }
+	// gyroSensitivity: percent 25..300 (unset = 100%)
+	[[nodiscard]] const std::optional<sint32>& GetGyroSensitivity() const { return m_gyroSensitivity; }
+	void SetGyroSensitivity(std::optional<sint32> sensPercent) { m_gyroSensitivity = sensPercent; }
+
   public:
 	struct DriverSetting
 	{
@@ -94,6 +105,9 @@ public:
 	bool m_disableAudio = false;
 	// controller settings
 	std::array< std::optional<std::string>, 8> m_controllerProfile{};
+	std::optional<sint32> m_padDisplayMode{};
+	std::optional<sint32> m_stickDeadzone{};
+	std::optional<sint32> m_gyroSensitivity{};
 };
 extern std::unique_ptr<GameProfile> g_current_game_profile;
 

@@ -104,57 +104,55 @@ void ControllerManager::process_axis_event(const std::string& deviceDescriptor, 
 {
 	update_state(deviceDescriptor, [&](auto& state) {
 		auto& controllerState = state.inputs;
+		// Filter micro sensor noise at rest
+		const float cleanVal = (std::abs(value) < 0.002f) ? 0.0f : value;
 
 		switch (nativeAxisCode)
 		{
 		case AMOTION_EVENT_AXIS_X:
-			controllerState.axis.x = value;
+			controllerState.axis.x = cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_Y:
-			controllerState.axis.y = value;
+			controllerState.axis.y = cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_RX:
 		case AMOTION_EVENT_AXIS_Z:
-			controllerState.rotation.x = value;
+			controllerState.rotation.x = cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_RY:
 		case AMOTION_EVENT_AXIS_RZ:
-			controllerState.rotation.y = value;
+			controllerState.rotation.y = cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_LTRIGGER:
-			controllerState.trigger.x = value;
+			controllerState.trigger.x = (std::abs(cleanVal) < 0.05f) ? 0.0f : cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_RTRIGGER:
-			controllerState.trigger.y = value;
+			controllerState.trigger.y = (std::abs(cleanVal) < 0.05f) ? 0.0f : cleanVal;
 			break;
 		case AMOTION_EVENT_AXIS_HAT_X:
-			if (value == 0.0f)
-			{
-				controllerState.buttons.SetButtonState(kButtonRight, false);
-				controllerState.buttons.SetButtonState(kButtonLeft, false);
-				return;
-			}
-			else if (value > 0.0f)
-				controllerState.buttons.SetButtonState(kButtonRight, true);
-			else
-				controllerState.buttons.SetButtonState(kButtonLeft, true);
+			controllerState.buttons.SetButtonState(kButtonRight, value > 0.5f);
+			controllerState.buttons.SetButtonState(kButtonLeft, value < -0.5f);
 			break;
 		case AMOTION_EVENT_AXIS_HAT_Y:
-			if (value == 0.0f)
-			{
-				controllerState.buttons.SetButtonState(kButtonUp, false);
-				controllerState.buttons.SetButtonState(kButtonDown, false);
-				return;
-			}
-			else if (value > 0.0f)
-				controllerState.buttons.SetButtonState(kButtonDown, true);
-			else
-				controllerState.buttons.SetButtonState(kButtonUp, true);
+			controllerState.buttons.SetButtonState(kButtonDown, value > 0.5f);
+			controllerState.buttons.SetButtonState(kButtonUp, value < -0.5f);
 			break;
 		default:
 			break;
 		}
 	});
+}
+
+void ControllerManager::reset_all_inputs()
+{
+	std::scoped_lock lock{m_mutex};
+	for (auto& [descriptor, statePtr] : m_states)
+	{
+		if (!statePtr)
+			continue;
+		std::scoped_lock stateLock{statePtr->mutex};
+		statePtr->inputs = ControllerState{};
+	}
 }
 
 void ControllerManager::process_motion(

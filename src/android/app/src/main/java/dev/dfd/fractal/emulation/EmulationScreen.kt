@@ -462,6 +462,29 @@ fun EmulationScreen(
         // Immediate protection against known Wii U title controller requirements (e.g. Star Fox Zero, Splatoon, Wii Sports Club)
         run {
             val titleId = runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+            if (titleId != 0L) {
+                val padMode = runCatching {
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.getPadDisplayModeForTitle(titleId)
+                }.getOrDefault(dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.GLOBAL)
+                when (padMode) {
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.TV_ONLY -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = false, isPadFloatingPip = false, isTVReplacedWithPad = false) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.GAMEPAD_ONLY -> {
+                        NativeEmulation.setReplaceTVWithPadView(true)
+                        applyMenuState { it.copy(isPadVisible = false, isPadFloatingPip = false, isTVReplacedWithPad = true) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.LIGHTWEIGHT_PIP -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = true, isPadFloatingPip = true, isPadOnSecondScreen = false, isTVReplacedWithPad = false) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.PHYSICAL_SECOND_SCREEN -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = true, isPadFloatingPip = false, isPadOnSecondScreen = true, isTVReplacedWithPad = false) }
+                    }
+                }
+            }
             val currentType = runCatching {
                 if (NativeInput.isControllerDisabled(0)) NativeInput.EmulatedControllerType.DISABLED
                 else NativeInput.getControllerType(0)
@@ -694,8 +717,19 @@ fun EmulationScreen(
 
         // above the on-screen controls, taking only the touches on itself; out of the way while they are edited
         if (sideMenuState.isSimulatedGyroEnabled && session == null && isEmulationInitialized && emulationError == null) {
+            val fgTitleId = remember(isEmulationInitialized, panel) {
+                runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+            }
+            val gyroSens = remember(fgTitleId, panel) {
+                if (fgTitleId != 0L) {
+                    runCatching {
+                        dev.dfd.fractal.nativeinterface.NativeGameTitles.getGyroSensitivityForTitle(fgTitleId) / 100f
+                    }.getOrDefault(1.0f)
+                } else 1.0f
+            }
             SimulatedGyroOverlay(
                 physicalMotionEnabled = sideMenuState.isMotionEnabled,
+                sensitivity = gyroSens,
                 onClose = { applyMenuState { it.copy(isSimulatedGyroEnabled = false) } },
             )
         }
@@ -776,6 +810,29 @@ fun EmulationScreen(
         onClosed = {
             // the panel's window took the key events: nothing pressed before stays held
             HotkeyManager.clearPressedKeys()
+            runCatching { NativeInput.resetAllActiveInputs() }
+            // re-apply per-game display mode if user edited Game Settings live
+            val tid = runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+            if (tid != 0L) {
+                when (runCatching { dev.dfd.fractal.nativeinterface.NativeGameTitles.getPadDisplayModeForTitle(tid) }.getOrDefault(-1)) {
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.TV_ONLY -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = false, isPadFloatingPip = false, isTVReplacedWithPad = false) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.GAMEPAD_ONLY -> {
+                        NativeEmulation.setReplaceTVWithPadView(true)
+                        applyMenuState { it.copy(isPadVisible = false, isPadFloatingPip = false, isTVReplacedWithPad = true) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.LIGHTWEIGHT_PIP -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = true, isPadFloatingPip = true, isPadOnSecondScreen = false, isTVReplacedWithPad = false) }
+                    }
+                    dev.dfd.fractal.nativeinterface.NativeGameTitles.PadDisplayMode.PHYSICAL_SECOND_SCREEN -> {
+                        NativeEmulation.setReplaceTVWithPadView(false)
+                        applyMenuState { it.copy(isPadVisible = true, isPadFloatingPip = false, isPadOnSecondScreen = true, isTVReplacedWithPad = false) }
+                    }
+                }
+            }
             // the emulated controller type may have changed
             overlayController.rebuild()
         },

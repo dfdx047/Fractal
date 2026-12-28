@@ -24,6 +24,7 @@ import dev.dfd.fractal.BuildConfig
 import dev.dfd.fractal.common.android.inputevent.isFromPhysicalController
 import dev.dfd.fractal.common.settings.AppSettingsStore
 import dev.dfd.fractal.nativeinterface.NativeFrameGen
+import dev.dfd.fractal.nativeinterface.NativeInput
 import dev.dfd.fractal.common.ui.components.ActivityContent
 import dev.dfd.fractal.common.ui.localization.TranslatableContent
 import dev.dfd.fractal.emulation.input.ControllerCallbacks
@@ -187,7 +188,10 @@ class EmulationActivity : AppCompatActivity() {
                         onRestartGame = ::restartGame,
                         setInputListeningEnabled = {
                             processInputEvents = it
-                            if (!it) PhysicalMacroEngine.releaseAll()
+                            if (!it) {
+                                PhysicalMacroEngine.releaseAll()
+                                runCatching { NativeInput.resetAllActiveInputs() }
+                            }
                         },
                     )
                 }
@@ -196,9 +200,19 @@ class EmulationActivity : AppCompatActivity() {
         warnIfCustomDriverFailed()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            PhysicalMacroEngine.releaseAll()
+            runCatching { NativeInput.resetAllActiveInputs() }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
 
+        PhysicalMacroEngine.releaseAll()
+        runCatching { NativeInput.resetAllActiveInputs() }
         inputManager.onPause()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
     }

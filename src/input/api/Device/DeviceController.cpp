@@ -100,3 +100,9 @@ void DeviceController::set_motion_enabled(bool enabled)
 	std::scoped_lock lock{s_mutex};
 	s_has_motion = enabled;
 }
+
+void DeviceController::reset_inputs()
+{
+	std::scoped_lock lock{s_mutex};
+	s_raw_state = ControllerState{};
+}

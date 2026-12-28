@@ -55,6 +55,7 @@ import kotlin.math.sin
 @Composable
 fun SimulatedGyroOverlay(
     physicalMotionEnabled: Boolean,
+    sensitivity: Float = 1.0f,
     onClose: () -> Unit,
 ) {
     val colors = FractalTheme.colors
@@ -87,8 +88,8 @@ fun SimulatedGyroOverlay(
             val ay = (0.866f * cp - 0.5f * sp).coerceIn(-1f, 1f)
             val az = (-0.5f * cp - 0.866f * sp * cr).coerceIn(-1f, 1f)
             NativeInput.onDeviceMotion(nowNs, velX, velY, 0f, ax, ay, az)
-            velX *= 0.65f
-            velY *= 0.65f
+            velX = if (kotlin.math.abs(velX) < 0.001f) 0f else velX * 0.65f
+            velY = if (kotlin.math.abs(velY) < 0.001f) 0f else velY * 0.65f
             delay(16L)
         }
     }
@@ -152,14 +153,15 @@ fun SimulatedGyroOverlay(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-                    .pointerInput(Unit) {
+                    .pointerInput(sensitivity) {
                         detectDragGestures { change, drag ->
                             change.consume()
-                            val sensitivity = 0.012f
-                            yawRad = (yawRad + drag.x * sensitivity).coerceIn(-PI.toFloat(), PI.toFloat())
-                            pitchRad = (pitchRad + drag.y * sensitivity).coerceIn(-1.25f, 1.25f)
-                            velY = (-drag.x * 0.12f).coerceIn(-8f, 8f)
-                            velX = (-drag.y * 0.12f).coerceIn(-8f, 8f)
+                            val sensMult = sensitivity.coerceIn(0.25f, 3.0f)
+                            val dragScale = 0.012f * sensMult
+                            yawRad = (yawRad + drag.x * dragScale).coerceIn(-PI.toFloat(), PI.toFloat())
+                            pitchRad = (pitchRad + drag.y * dragScale).coerceIn(-1.25f, 1.25f)
+                            velY = (-drag.x * 0.12f * sensMult).coerceIn(-10f, 10f)
+                            velX = (-drag.y * 0.12f * sensMult).coerceIn(-10f, 10f)
                         }
                     },
                 contentAlignment = Alignment.Center,

@@ -726,3 +726,27 @@ Java_dev_dfd_fractal_nativeinterface_NativeInput_onPadPipTouch([[maybe_unused]] 
 		WindowSystem::GetWindowInfo().pip_last_touch_ms.store(nowMs, std::memory_order_relaxed);
 	}
 }
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeInput_resetAllActiveInputs([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	ControllerManager::instance().reset_all_inputs();
+	DeviceController::reset_inputs();
+	auto& mgr = InputManager::instance();
+	auto clearMouse = [](InputManager::MouseInfo& m) {
+		std::unique_lock lock(m.m_mutex);
+		m.left_down = false;
+		m.right_down = false;
+		m.left_down_toggle = false;
+		m.right_down_toggle = false;
+	};
+	clearMouse(mgr.m_main_mouse);
+	clearMouse(mgr.m_pad_mouse);
+	clearMouse(mgr.m_main_touch);
+	clearMouse(mgr.m_pad_touch);
+	{
+		std::unique_lock lock(mgr.m_pip_touch.m_mutex);
+		mgr.m_pip_touch.down = false;
+		mgr.m_pip_touch.down_toggle = false;
+	}
+}

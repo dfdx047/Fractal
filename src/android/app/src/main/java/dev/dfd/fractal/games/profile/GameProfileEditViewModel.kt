@@ -50,6 +50,9 @@ data class ProfileValues(
     val turnipSysmem: Boolean,
     val cpuMode: Int,
     val threadQuantum: Int,
+    val padDisplayMode: Int = NativeGameTitles.PadDisplayMode.GLOBAL,
+    val stickDeadzone: Int = -1,
+    val gyroSensitivity: Int = 100,
 )
 
 /** A graphic pack made for this game, with its presets. */
@@ -88,6 +91,9 @@ class GameProfileEditViewModel(val game: Game) : ViewModel() {
         turnipSysmem = NativeGameTitles.isTurnipSysmemForTitleEnabled(titleId),
         cpuMode = NativeGameTitles.getCpuModeForTitle(titleId),
         threadQuantum = NativeGameTitles.getThreadQuantumForTitle(titleId),
+        padDisplayMode = NativeGameTitles.getPadDisplayModeForTitle(titleId),
+        stickDeadzone = NativeGameTitles.getStickDeadzoneForTitle(titleId),
+        gyroSensitivity = NativeGameTitles.getGyroSensitivityForTitle(titleId),
     )
 
     /** Updates the screen right away and writes the profile on the profile thread. */
@@ -113,6 +119,15 @@ class GameProfileEditViewModel(val game: Game) : ViewModel() {
 
     fun setThreadQuantum(quantum: Int) =
         edit({ it.copy(threadQuantum = quantum) }) { NativeGameTitles.setThreadQuantumForTitle(titleId, quantum) }
+
+    fun setPadDisplayMode(mode: Int) =
+        edit({ it.copy(padDisplayMode = mode) }) { NativeGameTitles.setPadDisplayModeForTitle(titleId, mode) }
+
+    fun setStickDeadzone(deadzonePercent: Int) =
+        edit({ it.copy(stickDeadzone = deadzonePercent) }) { NativeGameTitles.setStickDeadzoneForTitle(titleId, deadzonePercent) }
+
+    fun setGyroSensitivity(sensPercent: Int) =
+        edit({ it.copy(gyroSensitivity = sensPercent) }) { NativeGameTitles.setGyroSensitivityForTitle(titleId, sensPercent) }
 
     // endregion
 
@@ -304,11 +319,19 @@ class GameProfileEditViewModel(val game: Game) : ViewModel() {
     )
 
     /** Player 1's emulated controller type in this game; null: the input settings decide. */
-    fun setPlayer1Type(type: Int?) {
+    fun setPlayer1Type(type: Int?, applyLive: Boolean = false) {
         _controllerProfiles.update {
             it?.copy(perSlot = it.perSlot.toMutableList().apply { set(0, type?.let(GameControllerType::profileName)) })
         }
-        viewModelScope.launch(profileDispatcher) { GameControllerType.set(titleId, type) }
+        viewModelScope.launch(profileDispatcher) {
+            GameControllerType.set(titleId, type)
+            if (applyLive && type != null) {
+                val profileName = GameControllerType.profileName(type)
+                if (profileName != null) {
+                    runCatching { NativeInput.useControllerProfileInRunningGame(0, profileName) }
+                }
+            }
+        }
     }
 
     fun setControllerProfile(index: Int, profile: String?) {

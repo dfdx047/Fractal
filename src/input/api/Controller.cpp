@@ -1,4 +1,5 @@
 #include "input/api/Controller.h"
+#include "Cafe/GameProfile/GameProfile.h"
 #include "config/CemuConfig.h"
 #include "WindowSystem.h"
 
@@ -70,49 +71,46 @@ const ControllerState& ControllerBase::update_state()
 void ControllerBase::apply_axis_setting(glm::vec2& axis, const glm::vec2& default_value,
                                         const AxisSetting& setting) const
 {
+	// On Android/Device inputs rest axes are strictly 0; ignore spurious non-zero calibration offsets
+	const bool ignoreDefaultOffset = (api() == InputAPI::Android || api() == InputAPI::Device);
+	const glm::vec2 baseDefault = ignoreDefaultOffset ? glm::vec2{0.0f, 0.0f} : default_value;
+
 	constexpr float kMaxValue = 1.0f + ControllerState::kMinAxisValue;
-	if (setting.deadzone < 1.0f)
+	float effectiveDeadzone = setting.deadzone;
+	if (g_current_game_profile && g_current_game_profile->GetStickDeadzone().has_value())
 	{
-		if (axis.x < default_value.x)
-			axis.x = (axis.x - default_value.x) / (kMaxValue + default_value.x);
-		else
-			axis.x = (axis.x - default_value.x) / (kMaxValue - default_value.x);
+		effectiveDeadzone = std::clamp(g_current_game_profile->GetStickDeadzone().value() / 100.0f, 0.0f, 0.90f);
+	}
+	else if (api() == InputAPI::Android || api() == InputAPI::Device)
+	{
+		// Safe radial deadzone floor (10%) eliminates stick drift in Watch Dogs and worn handheld sticks
+		effectiveDeadzone = std::max(effectiveDeadzone, 0.10f);
+	}
 
-		if (axis.y < default_value.y)
-			axis.y = (axis.y - default_value.y) / (kMaxValue + default_value.y);
+	if (effectiveDeadzone < 1.0f)
+	{
+		if (axis.x < baseDefault.x)
+			axis.x = (axis.x - baseDefault.x) / (kMaxValue + baseDefault.x);
 		else
-			axis.y = (axis.y - default_value.y) / (kMaxValue - default_value.y);
+			axis.x = (axis.x - baseDefault.x) / (kMaxValue - baseDefault.x);
 
-		auto len = length(axis);
-		if (len >= setting.deadzone)
+		if (axis.y < baseDefault.y)
+			axis.y = (axis.y - baseDefault.y) / (kMaxValue + baseDefault.y);
+		else
+			axis.y = (axis.y - baseDefault.y) / (kMaxValue - baseDefault.y);
+
+		const float len = length(axis);
+		if (len > effectiveDeadzone)
 		{
-			axis *= setting.range;
-			len = length(axis);
-
-			// Scaled Radial Dead Zone: stickInput = stickInput.normalized * ((stickInput.magnitude - deadzone) / (1 - deadzone));
-			if (len > 0)
-			{
-				axis = normalize(axis);
-				axis *= ((len - setting.deadzone) / (kMaxValue - setting.deadzone));
-
-				if (length(axis) > 1.0f)
-					axis = normalize(axis);
-			}
-
-			if (axis.x != 0 || axis.y != 0)
-			{
-				if (std::abs(axis.x) < ControllerState::kMinAxisValue)
-					axis.x = ControllerState::kMinAxisValue;
-
-				if (std::abs(axis.y) < ControllerState::kMinAxisValue)
-					axis.y = ControllerState::kMinAxisValue;
-			}
-
+			// Smooth continuous Scaled Radial Dead Zone: [deadzone..1.0] -> [0.0..1.0], no orthogonal drift injection
+			const float denom = std::max(1.0f - effectiveDeadzone, 0.01f);
+			const float scaledMag = std::clamp((len - effectiveDeadzone) / denom, 0.0f, 1.0f) * setting.range;
+			axis = (axis / len) * std::min(scaledMag, 1.0f);
 			return;
 		}
 	}
 
-	axis = {0, 0};
+	axis = {0.0f, 0.0f};
 }
 
 bool ControllerBase::operator==(const ControllerBase& c) const

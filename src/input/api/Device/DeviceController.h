@@ -50,6 +50,9 @@ class DeviceController : public Controller<DeviceControllerProvider>
 	// starts the orientation estimate over (after the gyro is calibrated)
 	static void reset_motion();
 
+	// zeros all virtual buttons/axes on focus loss or pause
+	static void reset_inputs();
+
   private:
 	inline static bool s_has_motion{};
 	inline static std::mutex s_mutex{};

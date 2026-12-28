@@ -47,6 +47,7 @@ import dev.dfd.fractal.common.ui.fractal.FractalScreen
 import dev.dfd.fractal.common.ui.fractal.SectionTitle
 import dev.dfd.fractal.common.ui.fractal.StatusChip
 import dev.dfd.fractal.common.ui.icons.FractalIcons
+import dev.dfd.fractal.common.input.ControllerRequirements
 import dev.dfd.fractal.common.ui.localization.controllerTypeToString
 import dev.dfd.fractal.common.ui.localization.tr
 import dev.dfd.fractal.settings.input.controller.GameControllerType
@@ -234,14 +235,66 @@ fun GameProfileEditScreen(
 
                 controllerProfiles?.let { profiles ->
                     SectionTitle(tr("Controllers"))
+                    val titleReq = remember(game.titleId) { ControllerRequirements.lookup(game.titleId) }
+                    if (titleReq != null) {
+                        val reqText = when (titleReq.requirement) {
+                            ControllerRequirements.Requirement.GAMEPAD_REQUIRED ->
+                                tr("Recommended: {0} (required for core gameplay/touch/gyro in {1}).", controllerTypeToString(titleReq.recommendedControllerType), titleReq.titleHint)
+                            ControllerRequirements.Requirement.WIIMOTE_REQUIRED ->
+                                tr("Recommended: {0} (required in {1}).", controllerTypeToString(titleReq.recommendedControllerType), titleReq.titleHint)
+                            ControllerRequirements.Requirement.GAMEPAD_RECOMMENDED ->
+                                tr("Tip: {0} is recommended for shrines/menus/gyro in {1}.", controllerTypeToString(titleReq.recommendedControllerType), titleReq.titleHint)
+                        }
+                        HintText(reqText)
+                    }
                     ChoiceRow(
                         title = tr("Player 1 controller"),
                         description = tr("Some games only read the Wii U GamePad, others only a Pro Controller or Wii Remote. Your gamepad and the touch controls become this controller in this game only."),
                         value = profiles.player1Type,
                         choices = listOf<Int?>(null) + GameControllerType.CHOICES,
                         label = { it?.let(::controllerTypeToString) ?: tr("Same as the input settings") },
-                        onSelect = viewModel::setPlayer1Type,
+                        onSelect = { viewModel.setPlayer1Type(it, applyLive = inGame != null) },
                     )
+                    if (v != null) {
+                        ChoiceRow(
+                            title = tr("Default GamePad screen"),
+                            description = tr("How the GamePad screen opens automatically for this game"),
+                            value = v.padDisplayMode,
+                            choices = listOf(
+                                NativeGameTitles.PadDisplayMode.GLOBAL,
+                                NativeGameTitles.PadDisplayMode.TV_ONLY,
+                                NativeGameTitles.PadDisplayMode.GAMEPAD_ONLY,
+                                NativeGameTitles.PadDisplayMode.LIGHTWEIGHT_PIP,
+                                NativeGameTitles.PadDisplayMode.PHYSICAL_SECOND_SCREEN,
+                            ),
+                            label = { mode ->
+                                when (mode) {
+                                    NativeGameTitles.PadDisplayMode.TV_ONLY -> tr("TV only")
+                                    NativeGameTitles.PadDisplayMode.GAMEPAD_ONLY -> tr("GamePad only")
+                                    NativeGameTitles.PadDisplayMode.LIGHTWEIGHT_PIP -> tr("Lightweight PiP")
+                                    NativeGameTitles.PadDisplayMode.PHYSICAL_SECOND_SCREEN -> tr("Physical 2nd screen")
+                                    else -> tr("Global (follow app settings)")
+                                }
+                            },
+                            onSelect = viewModel::setPadDisplayMode,
+                        )
+                        ChoiceRow(
+                            title = tr("Analog stick deadzone"),
+                            description = tr("Radial deadzone floor for this game to eliminate stick drift"),
+                            value = v.stickDeadzone,
+                            choices = listOf(-1, 5, 10, 15, 20, 25, 30),
+                            label = { dz -> if (dz < 0) tr("Default (10%)") else "$dz%" },
+                            onSelect = viewModel::setStickDeadzone,
+                        )
+                        ChoiceRow(
+                            title = tr("Gyro sensitivity"),
+                            description = tr("Motion & simulated gyro aiming sensitivity for this game"),
+                            value = v.gyroSensitivity,
+                            choices = listOf(50, 75, 100, 125, 150, 200, 250),
+                            label = { s -> if (s == 100) tr("100% (Default)") else "$s%" },
+                            onSelect = viewModel::setGyroSensitivity,
+                        )
+                    }
                     HintText(
                         if (profiles.available.isEmpty()) tr("Save a controller profile in Settings > Controllers to use it here, e.g. a Wii U GamePad setup for a game that needs one.")
                         else tr("The game loads these controller profiles when it starts; the input settings stay as they are.")

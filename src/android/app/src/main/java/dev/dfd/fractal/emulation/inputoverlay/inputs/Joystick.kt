@@ -143,9 +143,15 @@ class Joystick(
                 var x = (event.getX(index) - centerX) / radius
                 var y = (event.getY(index) - centerY) / radius
                 val norm = sqrt(x * x + y * y)
-                if (norm > 1f) {
-                    x /= norm
-                    y /= norm
+                val deadzone = 0.10f
+                if (norm <= deadzone) {
+                    x = 0f
+                    y = 0f
+                } else {
+                    val clamped = min(norm, 1f)
+                    val scaled = ((clamped - deadzone) / (1f - deadzone)).coerceIn(0f, 1f)
+                    x = (x / norm) * scaled
+                    y = (y / norm) * scaled
                 }
                 updateState(true, x, y)
                 return true

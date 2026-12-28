@@ -208,6 +208,67 @@ Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_setControllerProfileForTit
 	NativeGameTitles::g_currentGameProfile.Save(game_title_id);
 }
 
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_getPadDisplayModeForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	return NativeGameTitles::g_currentGameProfile.GetPadDisplayMode().value_or(-1);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_setPadDisplayModeForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id, jint mode)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	std::optional<sint32> opt;
+	if (mode >= 0 && mode <= 3)
+		opt = mode;
+	NativeGameTitles::g_currentGameProfile.SetPadDisplayMode(opt);
+	NativeGameTitles::g_currentGameProfile.Save(game_title_id);
+	if (g_current_game_profile && g_current_game_profile->GetTitleId() == static_cast<uint64>(game_title_id))
+		g_current_game_profile->SetPadDisplayMode(opt);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_getStickDeadzoneForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	return NativeGameTitles::g_currentGameProfile.GetStickDeadzone().value_or(-1);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_setStickDeadzoneForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id, jint deadzone_percent)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	std::optional<sint32> opt;
+	if (deadzone_percent >= 0 && deadzone_percent <= 40)
+		opt = deadzone_percent;
+	NativeGameTitles::g_currentGameProfile.SetStickDeadzone(opt);
+	NativeGameTitles::g_currentGameProfile.Save(game_title_id);
+	if (g_current_game_profile && g_current_game_profile->GetTitleId() == static_cast<uint64>(game_title_id))
+		g_current_game_profile->SetStickDeadzone(opt);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_getGyroSensitivityForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	return NativeGameTitles::g_currentGameProfile.GetGyroSensitivity().value_or(100);
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_setGyroSensitivityForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id, jint sens_percent)
+{
+	NativeGameTitles::LoadGameProfile(game_title_id);
+	const sint32 clamped = std::clamp<sint32>(sens_percent, 25, 300);
+	std::optional<sint32> opt;
+	if (clamped != 100)
+		opt = clamped;
+	NativeGameTitles::g_currentGameProfile.SetGyroSensitivity(opt);
+	NativeGameTitles::g_currentGameProfile.Save(game_title_id);
+	if (g_current_game_profile && g_current_game_profile->GetTitleId() == static_cast<uint64>(game_title_id))
+		g_current_game_profile->SetGyroSensitivity(opt);
+}
+
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeGameTitles_removeShaderCacheFilesForTitle([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id)
 {

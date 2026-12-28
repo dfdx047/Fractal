@@ -96,6 +96,34 @@ object NativeGameTitles {
     @JvmStatic
     external fun setControllerProfileForTitle(gameTitleId: Long, index: Int, profile: String?)
 
+    object PadDisplayMode {
+        const val GLOBAL: Int = -1
+        const val TV_ONLY: Int = 0
+        const val GAMEPAD_ONLY: Int = 1
+        const val LIGHTWEIGHT_PIP: Int = 2
+        const val PHYSICAL_SECOND_SCREEN: Int = 3
+    }
+
+    @JvmStatic
+    external fun getPadDisplayModeForTitle(gameTitleId: Long): Int
+
+    @JvmStatic
+    external fun setPadDisplayModeForTitle(gameTitleId: Long, mode: Int)
+
+    /** Per-game analog stick radial deadzone in percent (0..40), or -1 for default (10%). */
+    @JvmStatic
+    external fun getStickDeadzoneForTitle(gameTitleId: Long): Int
+
+    @JvmStatic
+    external fun setStickDeadzoneForTitle(gameTitleId: Long, deadzonePercent: Int)
+
+    /** Per-game gyro sensitivity in percent (25..300), default 100. */
+    @JvmStatic
+    external fun getGyroSensitivityForTitle(gameTitleId: Long): Int
+
+    @JvmStatic
+    external fun setGyroSensitivityForTitle(gameTitleId: Long, sensPercent: Int)
+
     @JvmStatic
     external fun removeShaderCacheFilesForTitle(gameTitleId: Long)
 
