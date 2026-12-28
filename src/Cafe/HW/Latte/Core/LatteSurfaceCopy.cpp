@@ -2,6 +2,7 @@
 #include "Cafe/HW/Latte/Core/LatteDraw.h"
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/LatteTexture.h"
+#include "Cafe/HW/Latte/Core/LatteDRS.h"
 #include "Cafe/HW/Latte/Core/LatteSurfaceCopy.h"
 
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
@@ -146,6 +147,19 @@ void LatteSurfaceCopy_copySurfaceNew(const LatteSurfaceCopyParam& src, const Lat
 				g_renderer->texture_copyImageSubData(sourceTexture, sourceView->firstMip, 0, 0, realSrcSlice, destinationTexture, destinationView->firstMip, 0, 0, destinationView->firstSlice, effectiveCopyWidth, effectiveCopyHeight, 1);
 			const uint64 eventCounter = LatteTexture_getNextUpdateEventCounter();
 			LatteTexture_MarkDynamicTextureAsChanged(destinationTexture->baseView, destinationView->firstSlice, destinationView->firstMip, eventCounter);
+		}
+		else if (LatteDRS::IsEnabled() && sourceView->baseTexture->isDepth == destinationView->baseTexture->isDepth)
+		{
+			sint32 srcW = rect.width, srcH = rect.height;
+			sint32 dstW = rect.width, dstH = rect.height;
+			LatteTexture_scaleToEffectiveSize(sourceTexture, &srcW, &srcH, sourceView->firstMip);
+			LatteTexture_scaleToEffectiveSize(destinationTexture, &dstW, &dstH, destinationView->firstMip);
+			if (g_renderer->texture_blitScaledSlice(sourceTexture, sourceView->firstMip, 0, 0, srcW, srcH, realSrcSlice,
+				destinationTexture, destinationView->firstMip, 0, 0, dstW, dstH, destinationView->firstSlice))
+			{
+				const uint64 eventCounter = LatteTexture_getNextUpdateEventCounter();
+				LatteTexture_MarkDynamicTextureAsChanged(destinationTexture->baseView, destinationView->firstSlice, destinationView->firstMip, eventCounter);
+			}
 		}
 		else
 		{

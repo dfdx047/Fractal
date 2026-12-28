@@ -398,6 +398,14 @@ void LatteTexture_CopySlice(LatteTexture* srcTexture, sint32 srcSlice, sint32 sr
 	// check if rescale is compatible
 	if (LatteTexture_doesEffectiveRescaleRatioMatch(dstTexture, 0, srcTexture, 0) == false)
 	{
+		if (LatteDRS::IsEnabled() && sliceCount == 1 && srcTexture->isDepth == dstTexture->isDepth)
+		{
+			sint32 dstCopyW = width, dstCopyH = height;
+			LatteTexture_scaleToEffectiveSize(dstTexture, &dstCopyW, &dstCopyH, 0);
+			if (g_renderer->texture_blitScaledSlice(srcTexture, srcMip, effectiveSrcX, effectiveSrcY, effectiveCopyWidth, effectiveCopyHeight, srcSlice,
+				dstTexture, dstMip, effectiveDstX, effectiveDstY, dstCopyW, dstCopyH, dstSlice))
+				return;
+		}
 		sint32 effectiveWidth_src = srcTexture->overwriteInfo.hasResolutionOverwrite ? srcTexture->overwriteInfo.width : srcTexture->width;
 		sint32 effectiveHeight_src = srcTexture->overwriteInfo.hasResolutionOverwrite ? srcTexture->overwriteInfo.height : srcTexture->height;
 		sint32 effectiveWidth_dst = dstTexture->overwriteInfo.hasResolutionOverwrite ? dstTexture->overwriteInfo.width : dstTexture->width;
@@ -1566,4 +1574,6 @@ void LatteTexture_TrackTextureGPUWrite(LatteTexture* texture, uint32 slice, uint
 	LatteTexture_MarkDynamicTextureAsChanged(texture->baseView, slice, mip, eventCounter);
 	LatteTC_FlagSliceAsGPUUpdated(texture, slice, mip);
 	texture->lastUnflushedRTDrawcallIndex = LatteGPUState.drawCallCounter;
+	if (texture->isDrsEligible && LatteDRS::IsEnabled() && texture->drsCurrentScale != LatteDRS::GetCurrentScalePercent())
+		LatteDRS::NotifyNewGpuTarget();
 }

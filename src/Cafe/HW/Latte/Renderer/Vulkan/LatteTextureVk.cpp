@@ -277,7 +277,9 @@ bool LatteTextureVk::SwitchDrsScale(uint32 scalePercent)
 	{
 		while (!baseViewItr->list_associatedFbo.empty())
 			LatteMRT::DeleteCachedFBO(baseViewItr->list_associatedFbo[0]);
-		static_cast<LatteTextureViewVk*>(baseViewItr)->ResetCachedViewsForDrs();
+		auto* viewVk = static_cast<LatteTextureViewVk*>(baseViewItr);
+		m_vkr->texture_notifyViewDeleted(viewVk);
+		viewVk->ResetCachedViewsForDrs();
 	}
 
 	// Swap active image and update effective resolution metadata

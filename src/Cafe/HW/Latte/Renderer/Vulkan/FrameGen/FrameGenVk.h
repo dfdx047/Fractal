@@ -85,6 +85,7 @@ private:
 	{
 		VkImage image{VK_NULL_HANDLE};
 		VkImageView view{VK_NULL_HANDLE};
+		VkFramebuffer framebuffer{VK_NULL_HANDLE};
 		VkImageMemAllocation* allocation{nullptr};
 		VkImageLayout layout{VK_IMAGE_LAYOUT_UNDEFINED};
 		VkExtent2D extent{};
@@ -143,8 +144,9 @@ private:
 	uint64 m_zfgSequence{0};
 	bool m_zfgHasHistory{false};
 
-	// Vulkan 1.1 ZeroFG Lite compute fallback pipeline
+	// Vulkan 1.1 ZeroFG Lite fullscreen-triangle graphics fallback pipeline (100% compatible with Adreno 610 / older Vulkan 1.1 GPUs)
 	VkSampler m_zfgLiteSampler{VK_NULL_HANDLE};
+	VkRenderPass m_zfgLiteRenderPass{VK_NULL_HANDLE};
 	VkDescriptorSetLayout m_zfgLiteDsLayout{VK_NULL_HANDLE};
 	VkPipelineLayout m_zfgLitePipeLayout{VK_NULL_HANDLE};
 	VkPipeline m_zfgLitePipeline{VK_NULL_HANDLE};

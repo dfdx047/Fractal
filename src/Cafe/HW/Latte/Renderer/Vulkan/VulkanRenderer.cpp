@@ -3945,11 +3945,17 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 	}
 
 	// interpolated frames sit between the previous and the current frame, so they are presented first
+	bool fgReleasedMidSwap = false;
 	for (size_t generation = 0; generation < generatedFrames; ++generation)
 	{
 		// the first generated frame reuses the swapchain image of the current frame, which ProcessFrame() copied out
 		if (generation > 0 && !AcquireNextSwapchainImage(mainWindow))
 			return;
+		if (!m_frameGen->HasResources())
+		{
+			fgReleasedMidSwap = true;
+			break;
+		}
 		m_frameGen->PresentGenerated(m_state.currentCommandBuffer, generation, chainInfo.m_swapchainImages[chainInfo.swapchainImageIndex], chainInfo.getExtent());
 		PresentSwapchainImage(chainInfo, true);
 	}
@@ -3957,7 +3963,15 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 	{
 		if (!AcquireNextSwapchainImage(mainWindow))
 			return;
-		m_frameGen->PresentReal(m_state.currentCommandBuffer, chainInfo.m_swapchainImages[chainInfo.swapchainImageIndex], chainInfo.getExtent());
+		if (!fgReleasedMidSwap && m_frameGen->HasResources())
+			m_frameGen->PresentReal(m_state.currentCommandBuffer, chainInfo.m_swapchainImages[chainInfo.swapchainImageIndex], chainInfo.getExtent());
+		else
+		{
+			// Swapchain was recreated mid-swap (e.g. Android sleep/wake) and released FrameGen targets:
+			// transition the freshly acquired swapchain image to PRESENT_SRC_KHR cleanly.
+			VkClearColorValue clearColor{ 0, 0, 0, 0 };
+			ClearColorImageRaw(chainInfo.m_swapchainImages[chainInfo.swapchainImageIndex], 0, 0, clearColor, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		}
 	}
 
 	PresentSwapchainImage(chainInfo, false);
@@ -5263,6 +5277,74 @@ bool VulkanRenderer::texture_copyImageBytes(LatteTexture* src, sint32 srcMip, si
 		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(srcVk, srcSub, srcVk->GetDefaultLayout());
 		barrier_image<SYNC_OP::ANY_TRANSFER, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(dstVk, dstSub, dstVk->GetDefaultLayout());
 	}
+	return true;
+}
+
+bool VulkanRenderer::texture_blitScaledSlice(LatteTexture* src, sint32 srcMip, sint32 srcX, sint32 srcY, sint32 srcW, sint32 srcH, sint32 srcSlice, LatteTexture* dst, sint32 dstMip, sint32 dstX, sint32 dstY, sint32 dstW, sint32 dstH, sint32 dstSlice)
+{
+	if (!src || !dst || srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0)
+		return false;
+	if (src->isDepth != dst->isDepth || Latte::IsCompressedFormat(src->format) || Latte::IsCompressedFormat(dst->format))
+		return false;
+	if (src->Is3DTexture() || dst->Is3DTexture())
+		return false;
+
+	LatteTextureVk* srcVk = static_cast<LatteTextureVk*>(src);
+	LatteTextureVk* dstVk = static_cast<LatteTextureVk*>(dst);
+	VKRObjectTexture* srcVkObj = srcVk->GetImageObjUntracked();
+	VKRObjectTexture* dstVkObj = dstVk->GetImageObjUntracked();
+	if (!srcVkObj || !dstVkObj || srcVkObj->m_image == VK_NULL_HANDLE || dstVkObj->m_image == VK_NULL_HANDLE)
+		return false;
+
+	sint32 srcEffW = 0, srcEffH = 0, dstEffW = 0, dstEffH = 0;
+	src->GetEffectiveSize(srcEffW, srcEffH, srcMip);
+	dst->GetEffectiveSize(dstEffW, dstEffH, dstMip);
+	const sint32 sx0 = std::clamp(srcX, 0, std::max(0, srcEffW - 1));
+	const sint32 sy0 = std::clamp(srcY, 0, std::max(0, srcEffH - 1));
+	const sint32 sx1 = std::clamp(srcX + srcW, sx0 + 1, srcEffW);
+	const sint32 sy1 = std::clamp(srcY + srcH, sy0 + 1, srcEffH);
+	const sint32 dx0 = std::clamp(dstX, 0, std::max(0, dstEffW - 1));
+	const sint32 dy0 = std::clamp(dstY, 0, std::max(0, dstEffH - 1));
+	const sint32 dx1 = std::clamp(dstX + dstW, dx0 + 1, dstEffW);
+	const sint32 dy1 = std::clamp(dstY + dstH, dy0 + 1, dstEffH);
+
+	draw_endRenderPass(PerfLog::RenderPassEnd::Copy);
+	srcVk->MarkUsedInCurrentCommandBuffer();
+	dstVk->MarkUsedInCurrentCommandBuffer();
+	srcVkObj->flagForCurrentCommandBuffer();
+	dstVkObj->flagForCurrentCommandBuffer();
+
+	VkImageSubresourceLayers srcSub{};
+	srcSub.aspectMask = srcVk->GetImageAspect();
+	srcSub.mipLevel = srcMip;
+	srcSub.baseArrayLayer = srcSlice;
+	srcSub.layerCount = 1;
+
+	VkImageSubresourceLayers dstSub{};
+	dstSub.aspectMask = dstVk->GetImageAspect();
+	dstSub.mipLevel = dstMip;
+	dstSub.baseArrayLayer = dstSlice;
+	dstSub.layerCount = 1;
+
+	barrier_image2<SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE, SYNC_OP::TRANSFER_READ,
+		SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::TRANSFER_WRITE>(
+			srcVk, srcSub, VK_IMAGE_LAYOUT_GENERAL,
+			dstVk, dstSub, VK_IMAGE_LAYOUT_GENERAL);
+
+	VkImageBlit blit{};
+	blit.srcSubresource = srcSub;
+	blit.srcOffsets[0] = { sx0, sy0, 0 };
+	blit.srcOffsets[1] = { sx1, sy1, 1 };
+	blit.dstSubresource = dstSub;
+	blit.dstOffsets[0] = { dx0, dy0, 0 };
+	blit.dstOffsets[1] = { dx1, dy1, 1 };
+	const VkFilter filter = src->isDepth ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+	vkCmdBlitImage(m_state.currentCommandBuffer, srcVkObj->m_image, VK_IMAGE_LAYOUT_GENERAL, dstVkObj->m_image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, filter);
+
+	barrier_image2<SYNC_OP::TRANSFER_READ, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::TRANSFER_WRITE,
+		SYNC_OP::TRANSFER_WRITE, SYNC_OP::IMAGE_READ | SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER>(
+			srcVk, srcSub, srcVk->GetDefaultLayout(),
+			dstVk, dstSub, dstVk->GetDefaultLayout());
 	return true;
 }
 

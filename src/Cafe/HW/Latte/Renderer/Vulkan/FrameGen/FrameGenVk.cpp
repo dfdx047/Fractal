@@ -111,13 +111,23 @@ namespace
 		destination.layout = VK_IMAGE_LAYOUT_GENERAL;
 	}
 
-	// ZeroFG v1.3 Lite fallback compute shader (Vulkan 1.1 compatible, ported from DragonRage zerofg.frag).
-	// Runs on older GPUs without Vulkan 1.3 + synchronization2 (e.g. Mali-G57 r40p0 / Adreno 610).
-	static const char* kZeroFgLiteCompGlsl = R"(#version 450
-layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+	// ZeroFG v1.3 Lite fallback graphics shaders (Vulkan 1.0/1.1 compatible, ported from DragonRage zerofg.frag).
+	// Uses a fullscreen-triangle render pass instead of compute+storage-image so older Qualcomm Adreno 6xx drivers
+	// (e.g. Mi A3 Adreno 610 Vulkan 1.1) run cleanly in tile memory (GMEM) with zero driver bugs.
+	static const char* kZeroFgLiteVertGlsl = R"(#version 450
+layout(location = 0) out vec2 vUv;
+void main() {
+    vec2 pos = vec2((gl_VertexIndex == 1) ? 3.0 : -1.0, (gl_VertexIndex == 2) ? 3.0 : -1.0);
+    vUv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+)";
+
+	static const char* kZeroFgLiteFragGlsl = R"(#version 450
+layout(location = 0) in vec2 vUv;
+layout(location = 0) out vec4 fragColor;
 layout(set = 0, binding = 0) uniform sampler2D prevTex;
 layout(set = 0, binding = 1) uniform sampler2D currTex;
-layout(set = 0, binding = 2, rgba8) uniform writeonly image2D outImg;
 layout(push_constant) uniform Params {
     vec4 p;       // x: phase t (0..1), y: profile (0 Perf, 1 Bal, 2 Qual), z: width, w: height
     vec4 invSize; // xy: 1/width, 1/height
@@ -132,16 +142,10 @@ float match_cost(vec2 uv, vec2 disp, float pen) {
 }
 
 void main() {
-    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
-    int W = int(u.p.z + 0.5);
-    int H = int(u.p.w + 0.5);
-    if (gid.x >= W || gid.y >= H) return;
-
-    vec2 vUv = (vec2(gid) + 0.5) * u.invSize.xy;
     float t = u.p.x;
     vec3 cB0 = texture(currTex, vUv).rgb;
     if (t >= 0.995) {
-        imageStore(outImg, gid, vec4(cB0, 1.0));
+        fragColor = vec4(cB0, 1.0);
         return;
     }
     vec3 cA0 = texture(prevTex, vUv).rgb;
@@ -149,12 +153,12 @@ void main() {
 
     // 1. Static pixel fast path
     if (diff0 < 0.018) {
-        imageStore(outImg, gid, vec4(mix(cA0, cB0, t), 1.0));
+        fragColor = vec4(mix(cA0, cB0, t), 1.0);
         return;
     }
     // 2. HUD S.H.I.E.L.D. + local scene-cut guard
     if (((vUv.y < 0.19 || vUv.y > 0.88) && diff0 < 0.085) || diff0 > 0.50) {
-        imageStore(outImg, gid, vec4(cB0, 1.0));
+        fragColor = vec4(cB0, 1.0);
         return;
     }
 
@@ -192,7 +196,7 @@ void main() {
     float trust = smoothstep(0.022, 0.075, improve) * (1.0 - smoothstep(0.045, 0.125, err));
     vec3 warped = mix(wA, wB, t);
     vec3 fallback = mix(mix(cA0, cB0, t), cB0, smoothstep(0.045, 0.13, diff0));
-    imageStore(outImg, gid, vec4(mix(fallback, warped, trust), 1.0));
+    fragColor = vec4(mix(fallback, warped, trust), 1.0);
 }
 )";
 
@@ -202,26 +206,28 @@ void main() {
 		float invSize[4];
 	};
 
-	bool CompileGlslComputeToSpv(const char* source, std::vector<uint32_t>& outSpv)
+	bool CompileGlslToSpv(EShLanguage stage, const char* source, std::vector<uint32_t>& outSpv)
 	{
-		glslang::TShader shader(EShLangCompute);
+		glslang::TShader shader(stage);
 		shader.setStrings(&source, 1);
-		shader.setEnvInput(glslang::EShSourceGlsl, EShLangCompute, glslang::EShClientVulkan, 100);
-		shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_1);
-		shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_3);
+		shader.setEnvInput(glslang::EShSourceGlsl, stage, glslang::EShClientVulkan, 100);
+		shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_0);
+		shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_0);
 
 		TBuiltInResource res{};
-		res.maxComputeWorkGroupCountX = 65535;
-		res.maxComputeWorkGroupCountY = 65535;
-		res.maxComputeWorkGroupCountZ = 65535;
-		res.maxComputeWorkGroupSizeX = 1024;
-		res.maxComputeWorkGroupSizeY = 1024;
-		res.maxComputeWorkGroupSizeZ = 64;
-		res.maxComputeUniformComponents = 1024;
-		res.maxComputeTextureImageUnits = 16;
-		res.maxComputeImageUniforms = 8;
-		res.maxComputeAtomicCounters = 8;
-		res.maxComputeAtomicCounterBuffers = 1;
+		res.maxVertexAttribs = 16;
+		res.maxVertexUniformComponents = 1024;
+		res.maxVaryingFloats = 60;
+		res.maxVertexTextureImageUnits = 16;
+		res.maxCombinedTextureImageUnits = 32;
+		res.maxTextureImageUnits = 16;
+		res.maxFragmentUniformComponents = 1024;
+		res.maxDrawBuffers = 8;
+		res.maxVertexOutputVectors = 16;
+		res.maxFragmentInputVectors = 16;
+		res.limits.nonInductiveForLoops = true;
+		res.limits.whileLoops = true;
+		res.limits.doWhileLoops = true;
 		res.limits.generalUniformIndexing = true;
 		res.limits.generalVariableIndexing = true;
 		res.limits.generalConstantMatrixVectorIndexing = true;
@@ -238,7 +244,7 @@ void main() {
 			cemuLog_log(LogType::Force, "ZeroFG Lite shader link failed: {}", program.getInfoLog());
 			return false;
 		}
-		glslang::GlslangToSpv(*program.getIntermediate(EShLangCompute), outSpv);
+		glslang::GlslangToSpv(*program.getIntermediate(stage), outSpv);
 		return !outSpv.empty();
 	}
 }
@@ -378,6 +384,11 @@ bool FrameGenVk::CreateZfgTarget(ZfgTarget& t, VkExtent2D extent, VkImageUsageFl
 void FrameGenVk::DestroyZfgTarget(ZfgTarget& t)
 {
 	const VkDevice dev = m_renderer->GetLogicalDevice();
+	if (t.framebuffer != VK_NULL_HANDLE)
+	{
+		vkDestroyFramebuffer(dev, t.framebuffer, nullptr);
+		t.framebuffer = VK_NULL_HANDLE;
+	}
 	if (t.view != VK_NULL_HANDLE)
 	{
 		vkDestroyImageView(dev, t.view, nullptr);
@@ -403,17 +414,25 @@ bool FrameGenVk::EnsureZfgLitePipeline()
 		return true;
 	const VkDevice dev = m_renderer->GetLogicalDevice();
 
-	std::vector<uint32_t> spv;
-	if (!CompileGlslComputeToSpv(kZeroFgLiteCompGlsl, spv))
+	std::vector<uint32_t> vertSpv, fragSpv;
+	if (!CompileGlslToSpv(EShLangVertex, kZeroFgLiteVertGlsl, vertSpv) ||
+		!CompileGlslToSpv(EShLangFragment, kZeroFgLiteFragGlsl, fragSpv))
 		return false;
 
+	VkShaderModule vertMod = VK_NULL_HANDLE, fragMod = VK_NULL_HANDLE;
 	VkShaderModuleCreateInfo smci{};
 	smci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-	smci.codeSize = spv.size() * sizeof(uint32_t);
-	smci.pCode = spv.data();
-	VkShaderModule shaderModule = VK_NULL_HANDLE;
-	if (vkCreateShaderModule(dev, &smci, nullptr, &shaderModule) != VK_SUCCESS)
+	smci.codeSize = vertSpv.size() * sizeof(uint32_t);
+	smci.pCode = vertSpv.data();
+	if (vkCreateShaderModule(dev, &smci, nullptr, &vertMod) != VK_SUCCESS)
 		return false;
+	smci.codeSize = fragSpv.size() * sizeof(uint32_t);
+	smci.pCode = fragSpv.data();
+	if (vkCreateShaderModule(dev, &smci, nullptr, &fragMod) != VK_SUCCESS)
+	{
+		vkDestroyShaderModule(dev, vertMod, nullptr);
+		return false;
+	}
 
 	VkSamplerCreateInfo sci{};
 	sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -424,26 +443,67 @@ bool FrameGenVk::EnsureZfgLitePipeline()
 	sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	if (vkCreateSampler(dev, &sci, nullptr, &m_zfgLiteSampler) != VK_SUCCESS)
 	{
-		vkDestroyShaderModule(dev, shaderModule, nullptr);
+		vkDestroyShaderModule(dev, vertMod, nullptr);
+		vkDestroyShaderModule(dev, fragMod, nullptr);
 		return false;
 	}
 
-	std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
-	bindings[0] = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
-	bindings[1] = {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
-	bindings[2] = {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
+	VkAttachmentDescription colorAtt{};
+	colorAtt.format = VK_FORMAT_R8G8B8A8_UNORM;
+	colorAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+	colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	colorAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	colorAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	colorAtt.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+
+	VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+	VkSubpassDescription subpass{};
+	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subpass.colorAttachmentCount = 1;
+	subpass.pColorAttachments = &colorRef;
+
+	VkSubpassDependency dep{};
+	dep.srcSubpass = VK_SUBPASS_EXTERNAL;
+	dep.dstSubpass = 0;
+	dep.srcStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	dep.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
+	dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+
+	VkRenderPassCreateInfo rpci{};
+	rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	rpci.attachmentCount = 1;
+	rpci.pAttachments = &colorAtt;
+	rpci.subpassCount = 1;
+	rpci.pSubpasses = &subpass;
+	rpci.dependencyCount = 1;
+	rpci.pDependencies = &dep;
+	if (vkCreateRenderPass(dev, &rpci, nullptr, &m_zfgLiteRenderPass) != VK_SUCCESS)
+	{
+		vkDestroyShaderModule(dev, vertMod, nullptr);
+		vkDestroyShaderModule(dev, fragMod, nullptr);
+		DestroyZfgLitePipeline();
+		return false;
+	}
+
+	std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
+	bindings[0] = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+	bindings[1] = {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
 	VkDescriptorSetLayoutCreateInfo dslci{};
 	dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 	dslci.bindingCount = static_cast<uint32>(bindings.size());
 	dslci.pBindings = bindings.data();
 	if (vkCreateDescriptorSetLayout(dev, &dslci, nullptr, &m_zfgLiteDsLayout) != VK_SUCCESS)
 	{
-		vkDestroyShaderModule(dev, shaderModule, nullptr);
+		vkDestroyShaderModule(dev, vertMod, nullptr);
+		vkDestroyShaderModule(dev, fragMod, nullptr);
 		DestroyZfgLitePipeline();
 		return false;
 	}
 
-	VkPushConstantRange pcr{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(ZfgLitePushConstants)};
+	VkPushConstantRange pcr{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ZfgLitePushConstants)};
 	VkPipelineLayoutCreateInfo plci{};
 	plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
 	plci.setLayoutCount = 1;
@@ -452,34 +512,74 @@ bool FrameGenVk::EnsureZfgLitePipeline()
 	plci.pPushConstantRanges = &pcr;
 	if (vkCreatePipelineLayout(dev, &plci, nullptr, &m_zfgLitePipeLayout) != VK_SUCCESS)
 	{
-		vkDestroyShaderModule(dev, shaderModule, nullptr);
+		vkDestroyShaderModule(dev, vertMod, nullptr);
+		vkDestroyShaderModule(dev, fragMod, nullptr);
 		DestroyZfgLitePipeline();
 		return false;
 	}
 
-	VkComputePipelineCreateInfo cpci{};
-	cpci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-	cpci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	cpci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-	cpci.stage.module = shaderModule;
-	cpci.stage.pName = "main";
-	cpci.layout = m_zfgLitePipeLayout;
-	const VkResult pipeRes = vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &cpci, nullptr, &m_zfgLitePipeline);
-	vkDestroyShaderModule(dev, shaderModule, nullptr);
+	VkPipelineShaderStageCreateInfo stages[2]{};
+	stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+	stages[0].module = vertMod;
+	stages[0].pName = "main";
+	stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+	stages[1].module = fragMod;
+	stages[1].pName = "main";
+
+	VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+	VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+	ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+	VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+	vp.viewportCount = 1;
+	vp.scissorCount = 1;
+	VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+	rs.polygonMode = VK_POLYGON_MODE_FILL;
+	rs.cullMode = VK_CULL_MODE_NONE;
+	rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+	rs.lineWidth = 1.0f;
+	VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+	ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+	VkPipelineColorBlendAttachmentState cba{};
+	cba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+	VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+	cb.attachmentCount = 1;
+	cb.pAttachments = &cba;
+	std::array<VkDynamicState, 2> dynStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+	VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+	dyn.dynamicStateCount = static_cast<uint32>(dynStates.size());
+	dyn.pDynamicStates = dynStates.data();
+
+	VkGraphicsPipelineCreateInfo gpci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+	gpci.stageCount = 2;
+	gpci.pStages = stages;
+	gpci.pVertexInputState = &vi;
+	gpci.pInputAssemblyState = &ia;
+	gpci.pViewportState = &vp;
+	gpci.pRasterizationState = &rs;
+	gpci.pMultisampleState = &ms;
+	gpci.pColorBlendState = &cb;
+	gpci.pDynamicState = &dyn;
+	gpci.layout = m_zfgLitePipeLayout;
+	gpci.renderPass = m_zfgLiteRenderPass;
+	gpci.subpass = 0;
+	gpci.basePipelineIndex = -1;
+	const VkResult pipeRes = vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gpci, nullptr, &m_zfgLitePipeline);
+	vkDestroyShaderModule(dev, vertMod, nullptr);
+	vkDestroyShaderModule(dev, fragMod, nullptr);
 	if (pipeRes != VK_SUCCESS)
 	{
 		DestroyZfgLitePipeline();
 		return false;
 	}
 
-	std::array<VkDescriptorPoolSize, 2> poolSizes{};
-	poolSizes[0] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kZfgOutCount * 2};
-	poolSizes[1] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, kZfgOutCount};
+	VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kZfgOutCount * 2};
 	VkDescriptorPoolCreateInfo dpci{};
 	dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	dpci.maxSets = kZfgOutCount;
-	dpci.poolSizeCount = static_cast<uint32>(poolSizes.size());
-	dpci.pPoolSizes = poolSizes.data();
+	dpci.poolSizeCount = 1;
+	dpci.pPoolSizes = &poolSize;
 	if (vkCreateDescriptorPool(dev, &dpci, nullptr, &m_zfgLiteDsPool) != VK_SUCCESS)
 	{
 		DestroyZfgLitePipeline();
@@ -524,6 +624,11 @@ void FrameGenVk::DestroyZfgLitePipeline()
 	{
 		vkDestroyDescriptorSetLayout(dev, m_zfgLiteDsLayout, nullptr);
 		m_zfgLiteDsLayout = VK_NULL_HANDLE;
+	}
+	if (m_zfgLiteRenderPass != VK_NULL_HANDLE)
+	{
+		vkDestroyRenderPass(dev, m_zfgLiteRenderPass, nullptr);
+		m_zfgLiteRenderPass = VK_NULL_HANDLE;
 	}
 	if (m_zfgLiteSampler != VK_NULL_HANDLE)
 	{
@@ -584,7 +689,8 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 	ReleaseZeroFg();
 
 	const VkImageUsageFlags histUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	const VkImageUsageFlags outUsage = histUsage | VK_IMAGE_USAGE_STORAGE_BIT;
+	const bool canUseFullZeroFg = (m_zfgCaps.effectiveApiVersion >= VK_API_VERSION_1_3) && m_zfgCaps.synchronization2 && vkGetInstanceProcAddr;
+	const VkImageUsageFlags outUsage = histUsage | (canUseFullZeroFg ? VK_IMAGE_USAGE_STORAGE_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 
 	for (auto& t : m_zfgHist)
 	{
@@ -606,7 +712,6 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 	}
 
 	// Prefer full ZeroFG v1.3.0 when Vulkan 1.3 + synchronization2 are enabled
-	const bool canUseFullZeroFg = (m_zfgCaps.effectiveApiVersion >= VK_API_VERSION_1_3) && m_zfgCaps.synchronization2 && vkGetInstanceProcAddr;
 	if (canUseFullZeroFg)
 	{
 		zerofg::CreateInfo ci{};
@@ -660,18 +765,48 @@ bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
 		}
 	}
 
-	// Vulkan 1.1 fallback (HUD S.H.I.E.L.D. / Motion R.A.N.G.E. / Clean S.C.O.U.T. compute shader)
+	// Vulkan 1.0/1.1 fallback (HUD S.H.I.E.L.D. / Motion R.A.N.G.E. / Clean S.C.O.U.T. fullscreen graphics pass)
 	if (!EnsureZfgLitePipeline())
 	{
 		ReleaseZeroFg();
-		SetUnavailable(FrameGenRuntimeStatus::InitFailed, "ZeroFG v1.3: Failed to initialize Vulkan compute pipeline");
+		SetUnavailable(FrameGenRuntimeStatus::InitFailed, "ZeroFG v1.3: Failed to initialize Vulkan graphics pipeline");
 		return false;
+	}
+	// If full ZeroFG was attempted and failed, recreate out targets with COLOR_ATTACHMENT_BIT
+	if (canUseFullZeroFg)
+	{
+		const VkImageUsageFlags liteOutUsage = histUsage | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+		for (auto& t : m_zfgOut)
+		{
+			if (!CreateZfgTarget(t, workExtent, liteOutUsage))
+			{
+				ReleaseZeroFg();
+				SetUnavailable(FrameGenRuntimeStatus::InitFailed, "ZeroFG v1.3: Failed to allocate Lite output images");
+				return false;
+			}
+		}
+	}
+	for (auto& t : m_zfgOut)
+	{
+		VkFramebufferCreateInfo fbci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+		fbci.renderPass = m_zfgLiteRenderPass;
+		fbci.attachmentCount = 1;
+		fbci.pAttachments = &t.view;
+		fbci.width = workExtent.width;
+		fbci.height = workExtent.height;
+		fbci.layers = 1;
+		if (vkCreateFramebuffer(m_renderer->GetLogicalDevice(), &fbci, nullptr, &t.framebuffer) != VK_SUCCESS)
+		{
+			ReleaseZeroFg();
+			SetUnavailable(FrameGenRuntimeStatus::InitFailed, "ZeroFG v1.3: Failed to create Lite framebuffer");
+			return false;
+		}
 	}
 	m_zfgUsingLiteFallback = true;
 	m_zfgAllocated = true;
 	m_zfgWorkExtent = workExtent;
 	m_zfgBuiltPreset = preset;
-	cemuLog_log(LogType::Force, "ZeroFG v1.3 Lite (Vulkan 1.1 fallback): active at {}x{} (preset {})",
+	cemuLog_log(LogType::Force, "ZeroFG v1.3 Lite (Vulkan 1.1 graphics fallback): active at {}x{} (preset {})",
 		workExtent.width, workExtent.height, static_cast<int>(preset));
 	return true;
 }
@@ -680,29 +815,29 @@ void FrameGenVk::DispatchZfgLite(VkCommandBuffer cmd, const ZfgTarget& prev, con
 {
 	const VkDevice dev = m_renderer->GetLogicalDevice();
 	const uint32 slot = m_zfgOutIndex;
-
-	// Transition output image to GENERAL for compute imageStore
-	const VkImageMemoryBarrier toGeneral = MakeBarrier(
-		out.image,
-		VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
-		VK_ACCESS_SHADER_WRITE_BIT,
-		out.layout,
-		VK_IMAGE_LAYOUT_GENERAL);
-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-		0, 0, nullptr, 0, nullptr, 1, &toGeneral);
-	out.layout = VK_IMAGE_LAYOUT_GENERAL;
+	if (out.framebuffer == VK_NULL_HANDLE || m_zfgLitePipeline == VK_NULL_HANDLE)
+		return;
 
 	VkDescriptorImageInfo prevInfo{m_zfgLiteSampler, prev.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
 	VkDescriptorImageInfo currInfo{m_zfgLiteSampler, curr.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-	VkDescriptorImageInfo outInfo{VK_NULL_HANDLE, out.view, VK_IMAGE_LAYOUT_GENERAL};
-	std::array<VkWriteDescriptorSet, 3> writes{};
+	std::array<VkWriteDescriptorSet, 2> writes{};
 	writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, m_zfgLiteDs[slot], 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &prevInfo, nullptr, nullptr};
 	writes[1] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, m_zfgLiteDs[slot], 1, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &currInfo, nullptr, nullptr};
-	writes[2] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, m_zfgLiteDs[slot], 2, 0, 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &outInfo, nullptr, nullptr};
 	vkUpdateDescriptorSets(dev, static_cast<uint32>(writes.size()), writes.data(), 0, nullptr);
 
-	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_zfgLitePipeline);
-	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_zfgLitePipeLayout, 0, 1, &m_zfgLiteDs[slot], 0, nullptr);
+	VkRenderPassBeginInfo rpbi{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+	rpbi.renderPass = m_zfgLiteRenderPass;
+	rpbi.framebuffer = out.framebuffer;
+	rpbi.renderArea.offset = {0, 0};
+	rpbi.renderArea.extent = out.extent;
+	vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_zfgLitePipeline);
+	VkViewport vp{0.0f, 0.0f, static_cast<float>(out.extent.width), static_cast<float>(out.extent.height), 0.0f, 1.0f};
+	VkRect2D sc{{0, 0}, out.extent};
+	vkCmdSetViewport(cmd, 0, 1, &vp);
+	vkCmdSetScissor(cmd, 0, 1, &sc);
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_zfgLitePipeLayout, 0, 1, &m_zfgLiteDs[slot], 0, nullptr);
 
 	ZfgLitePushConstants pc{};
 	pc.p[0] = phase;
@@ -712,9 +847,11 @@ void FrameGenVk::DispatchZfgLite(VkCommandBuffer cmd, const ZfgTarget& prev, con
 	pc.p[3] = static_cast<float>(out.extent.height);
 	pc.invSize[0] = 1.0f / static_cast<float>(out.extent.width);
 	pc.invSize[1] = 1.0f / static_cast<float>(out.extent.height);
-	vkCmdPushConstants(cmd, m_zfgLitePipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+	vkCmdPushConstants(cmd, m_zfgLitePipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 
-	vkCmdDispatch(cmd, (out.extent.width + 7) / 8, (out.extent.height + 7) / 8, 1);
+	vkCmdDraw(cmd, 3, 1, 0, 0);
+	vkCmdEndRenderPass(cmd);
+	out.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 }
 
 size_t FrameGenVk::ProcessZeroFg(VkCommandBuffer cmd, VkImage swapchainImage, VkExtent2D extent)
@@ -761,10 +898,20 @@ size_t FrameGenVk::ProcessZeroFg(VkCommandBuffer cmd, VkImage swapchainImage, Vk
 
 void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, VkImage swapchainImage, VkExtent2D swapchainExtent)
 {
+	if (!m_zfgAllocated || swapchainImage == VK_NULL_HANDLE || swapchainExtent.width == 0 || swapchainExtent.height == 0)
+		return;
 	const float phase = static_cast<float>(generation + 1) / static_cast<float>(m_lastGenerations + 1);
 	ZfgTarget& prev = m_zfgHist[m_zfgPrevHistIndex];
 	ZfgTarget& curr = m_zfgHist[m_zfgCurHistIndex];
 	ZfgTarget& out = m_zfgOut[m_zfgOutIndex];
+	if (prev.image == VK_NULL_HANDLE || curr.image == VK_NULL_HANDLE || out.image == VK_NULL_HANDLE)
+		return;
+	static uint64 s_genLogCounter = 0;
+	if (++s_genLogCounter == 15)
+	{
+		cemuLog_log(LogType::Force, "ZeroFG v1.3.0: presenting generated frames ({}x{}, mult {}x, presented {:.1f} FPS, lite {})",
+			out.extent.width, out.extent.height, m_lastGenerations + 1, GetPresentedFps(), m_zfgUsingLiteFallback);
+	}
 
 	if (!m_zfgUsingLiteFallback && m_zfgInterp)
 	{
@@ -832,20 +979,20 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 
 	// Blit generated output -> swapchain
 	const std::array before{
-		MakeBarrier(out.image, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, out.layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
+		MakeBarrier(out.image, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, out.layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
 		MakeBarrier(swapchainImage, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
 	};
-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 		0, 0, nullptr, 0, nullptr, static_cast<uint32>(before.size()), before.data());
 
 	BlitImage(cmd, out.image, out.extent, swapchainImage, swapchainExtent);
 
-	const VkImageLayout postOutLayout = m_zfgUsingLiteFallback ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	const VkImageLayout postOutLayout = m_zfgUsingLiteFallback ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	const std::array after{
-		MakeBarrier(out.image, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, postOutLayout),
+		MakeBarrier(out.image, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, postOutLayout),
 		MakeBarrier(swapchainImage, VK_ACCESS_TRANSFER_WRITE_BIT, 0, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR),
 	};
-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 		0, 0, nullptr, 0, nullptr, static_cast<uint32>(after.size()), after.data());
 	out.layout = postOutLayout;
 	m_zfgOutIndex = (m_zfgOutIndex + 1) % kZfgOutCount;
@@ -853,7 +1000,11 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 
 void FrameGenVk::PresentZeroFgReal(VkCommandBuffer cmd, VkImage swapchainImage, VkExtent2D swapchainExtent)
 {
+	if (!m_zfgAllocated || swapchainImage == VK_NULL_HANDLE || swapchainExtent.width == 0 || swapchainExtent.height == 0)
+		return;
 	ZfgTarget& curr = m_zfgHist[m_zfgCurHistIndex];
+	if (curr.image == VK_NULL_HANDLE)
+		return;
 	const std::array before{
 		MakeBarrier(curr.image, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, curr.layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
 		MakeBarrier(swapchainImage, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
@@ -1003,6 +1154,8 @@ void FrameGenVk::PresentGenerated(VkCommandBuffer cmd, size_t generation, VkImag
 		PresentZeroFgGenerated(cmd, generation, swapchainImage, swapchainExtent);
 		return;
 	}
+	if (!m_chain || swapchainImage == VK_NULL_HANDLE)
+		return;
 	m_chain->DispatchGeneration(cmd, m_lastCount, m_lastGenerations, generation);
 	BlitToSwapchain(cmd, m_chain->Output(generation), swapchainImage, swapchainExtent);
 }
@@ -1014,5 +1167,7 @@ void FrameGenVk::PresentReal(VkCommandBuffer cmd, VkImage swapchainImage, VkExte
 		PresentZeroFgReal(cmd, swapchainImage, swapchainExtent);
 		return;
 	}
+	if (!m_chain || swapchainImage == VK_NULL_HANDLE)
+		return;
 	BlitToSwapchain(cmd, m_chain->Input(m_lastCount), swapchainImage, swapchainExtent);
 }

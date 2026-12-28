@@ -91,6 +91,7 @@ namespace
 	std::atomic<uint64_t> s_frameGpuAccumNs{0};
 	std::atomic<uint64_t> s_lastTimestampFrame{0};
 	std::atomic<float> s_smoothedGpuMs{0.0f};
+	std::atomic<bool> s_pendingResync{false};
 
 	uint64_t s_frameCounter{0};
 	uint64_t s_fallbackFrameNs{0};
@@ -171,20 +172,11 @@ bool IsTextureEligible(Latte::E_DIM dim, Latte::E_GX2SURFFMT format, Latte::E_HW
 		return false;
 	if (isDepth)
 		return true;
-	// Standard 3D color / G-Buffer / HDR render target formats
-	switch (format)
-	{
-	case Latte::E_GX2SURFFMT::R8_G8_B8_A8_UNORM:
-	case Latte::E_GX2SURFFMT::R8_G8_B8_A8_SRGB:
-	case Latte::E_GX2SURFFMT::R11_G11_B10_FLOAT:
-	case Latte::E_GX2SURFFMT::R16_G16_B16_A16_FLOAT:
-	case Latte::E_GX2SURFFMT::A2_B10_G10_R10_UNORM:
-	case Latte::E_GX2SURFFMT::R16_G16_FLOAT:
-	case Latte::E_GX2SURFFMT::R32_FLOAT:
-		return true;
-	default:
+	// Allow all uncompressed non-linear 2D renderable color formats (except R4G4 which cannot be a VkColorAttachment)
+	// so deferred G-buffers (SNORM/UNORM normals, specular, HDR) always scale consistently alongside Color0 and Depth.
+	if (format == Latte::E_GX2SURFFMT::R4_G4_UNORM)
 		return false;
-	}
+	return true;
 }
 
 int32_t ScaleDimension(int32_t baseDim, uint32_t scalePercent)
@@ -331,12 +323,23 @@ void Reset()
 	s_frameGpuAccumNs.store(0, std::memory_order_relaxed);
 	s_lastTimestampFrame.store(0, std::memory_order_relaxed);
 	s_smoothedGpuMs.store(0.0f, std::memory_order_relaxed);
+	s_pendingResync.store(false, std::memory_order_relaxed);
 	s_frameCounter = 0;
 	s_fallbackFrameNs = 0;
 	s_overBudgetStreak = 0;
 	s_underBudgetStreak = 0;
 	s_lastTransition = {};
 	s_lastMode = Mode::Off;
+}
+
+void NotifyNewGpuTarget()
+{
+	s_pendingResync.store(true, std::memory_order_relaxed);
+}
+
+bool ConsumePendingResync()
+{
+	return s_pendingResync.exchange(false, std::memory_order_relaxed);
 }
 
 } // namespace LatteDRS

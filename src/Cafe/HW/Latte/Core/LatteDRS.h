@@ -52,5 +52,7 @@ bool EndOfFrameUpdate(uint32_t guestSwapInterval, bool smartPacer30Locked);
 
 // Reset state on game start / shutdown / mode change
 void Reset();
+void NotifyNewGpuTarget();
+bool ConsumePendingResync();
 
 } // namespace LatteDRS

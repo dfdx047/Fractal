@@ -732,7 +732,8 @@ void LatteRenderTarget_itHLESwapScanBuffer()
 
 	// DRS end-of-frame evaluation (clean frame boundary, zero mid-frame reallocation)
 	const uint32 guestSwapInterval = LatteGPUState.sharedArea ? LatteGPUState.sharedArea->swapInterval : 1u;
-	if (LatteDRS::EndOfFrameUpdate(guestSwapInterval, Latte::SmartFramePacer_IsLocked()))
+	const bool drsChanged = LatteDRS::EndOfFrameUpdate(guestSwapInterval, Latte::SmartFramePacer_IsLocked());
+	if (drsChanged || (LatteDRS::IsEnabled() && LatteDRS::ConsumePendingResync()))
 	{
 		if (auto* vkr = VulkanRenderer::GetInstance())
 			vkr->ApplyDrsScale(LatteDRS::GetCurrentScalePercent());

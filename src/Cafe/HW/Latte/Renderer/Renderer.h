@@ -134,6 +134,7 @@ public:
 	// copies rows of bytes between two textures whose formats differ in texel size (linear reinterpretation); false if not supported
 	virtual bool texture_copyImageBytes(LatteTexture* src, sint32 srcMip, sint32 srcSlice, LatteTexture* dst, sint32 dstMip, sint32 dstSlice, sint32 rowBytes, sint32 rows) { return false; }
 	virtual void texture_copyImageSubData(LatteTexture* src, sint32 srcMip, sint32 effectiveSrcX, sint32 effectiveSrcY, sint32 srcSlice, LatteTexture* dst, sint32 dstMip, sint32 effectiveDstX, sint32 effectiveDstY, sint32 dstSlice, sint32 effectiveCopyWidth, sint32 effectiveCopyHeight, sint32 srcDepth) = 0;
+	virtual bool texture_blitScaledSlice(LatteTexture* src, sint32 srcMip, sint32 srcX, sint32 srcY, sint32 srcW, sint32 srcH, sint32 srcSlice, LatteTexture* dst, sint32 dstMip, sint32 dstX, sint32 dstY, sint32 dstW, sint32 dstH, sint32 dstSlice) { return false; }
 
 	virtual LatteTextureReadbackInfo* texture_createReadback(LatteTextureView* textureView) = 0;
 
