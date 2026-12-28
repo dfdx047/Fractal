@@ -481,6 +481,7 @@ struct CemuConfig
 	sint32 audio_delay = 2;
 	AudioChannels tv_channels = kStereo, pad_channels = kStereo, input_channels = kMono;
 	sint32 tv_volume = 50, pad_volume = 0, input_volume = 50, portal_volume = 50;
+	ConfigValue<bool> mix_pad_audio_to_tv{ true };
 	std::wstring tv_device{ L"default" }, pad_device, input_device, portal_device;
 
 	// account

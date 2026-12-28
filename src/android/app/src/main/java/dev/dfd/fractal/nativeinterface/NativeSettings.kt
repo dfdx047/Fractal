@@ -162,6 +162,12 @@ object NativeSettings {
     @JvmStatic
     external fun setAudioDeviceEnabled(enabled: Boolean, tv: Boolean)
 
+    @JvmStatic
+    external fun getMixPadAudioToTv(): Boolean
+
+    @JvmStatic
+    external fun setMixPadAudioToTv(enabled: Boolean)
+
     object AudioChannels {
         const val MONO: Int = 0
         const val STEREO: Int = 1

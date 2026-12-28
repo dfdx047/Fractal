@@ -38,8 +38,10 @@ import kotlinx.coroutines.launch
 
 data class SideMenuState(
     val isMotionEnabled: Boolean = false,
+    val isSimulatedGyroEnabled: Boolean = false,
     val isTVReplacedWithPad: Boolean = false,
     val isPadVisible: Boolean = false,
+    val isPadFloatingPip: Boolean = false,
     val isPadOnSecondScreen: Boolean = true,
     /** GamePad screen image: 0 keep aspect ratio, 1 stretch. */
     val padScaling: Int = 0,

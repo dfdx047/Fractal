@@ -133,6 +133,7 @@ interface EmulationMenuActions {
     fun emulatedUsbDevices()
     fun gameSettings()
     fun gamePacks()
+    fun switchPlayer1Controller(controllerType: Int)
     fun calibrateMotion()
     fun resetMotionCalibration()
 }
@@ -259,6 +260,15 @@ fun EmulationMenuContent(
             )
         }
         if (state.isPadVisible) {
+            if (rememberSecondDisplay() == null || !state.isPadOnSecondScreen) {
+                MenuToggleRow(
+                    icon = FractalIcons.Display,
+                    title = tr("Floating GamePad (PiP)"),
+                    description = tr("Overlays a draggable GamePad window on top of fullscreen TV"),
+                    checked = state.isPadFloatingPip,
+                    onCheckedChange = { on -> actions.updateMenuState { it.copy(isPadFloatingPip = on) } },
+                )
+            }
             MenuChoiceRow(
                 title = tr("GamePad screen scaling"),
                 choices = listOf(0 to tr("Keep aspect ratio"), 1 to tr("Stretch")),
@@ -334,7 +344,44 @@ fun EmulationMenuContent(
 
         FrameGenMenuSection(isOpen, onRestartGame = actions::restartGame)
 
+        MenuSection(tr("Audio"))
+        var mixPadAudio by remember(isOpen) { mutableStateOf(NativeSettings.getMixPadAudioToTv()) }
+        MenuToggleRow(
+            icon = FractalIcons.Stats,
+            title = tr("Mix GamePad audio into TV"),
+            description = tr("Hear GamePad speaker voices and SFX (e.g. Star Fox Zero) through TV audio"),
+            checked = mixPadAudio,
+            onCheckedChange = { on ->
+                mixPadAudio = on
+                NativeSettings.setMixPadAudioToTv(on)
+                NativeSettings.saveSettings()
+            },
+        )
+
         MenuSection(tr("Controls"))
+        var player1Type by remember(isOpen) {
+            mutableIntStateOf(
+                runCatching {
+                    if (NativeInput.isControllerDisabled(0)) NativeInput.EmulatedControllerType.VPAD
+                    else NativeInput.getControllerType(0)
+                }.getOrDefault(NativeInput.EmulatedControllerType.VPAD)
+            )
+        }
+        MenuChoiceRow(
+            title = tr("Quick controller switch (Player 1)"),
+            description = tr("Switches Player 1 live for this game and updates touch controls right away"),
+            choices = listOf(
+                NativeInput.EmulatedControllerType.VPAD to controllerTypeToString(NativeInput.EmulatedControllerType.VPAD),
+                NativeInput.EmulatedControllerType.PRO to controllerTypeToString(NativeInput.EmulatedControllerType.PRO),
+                NativeInput.EmulatedControllerType.CLASSIC to controllerTypeToString(NativeInput.EmulatedControllerType.CLASSIC),
+                NativeInput.EmulatedControllerType.WIIMOTE to controllerTypeToString(NativeInput.EmulatedControllerType.WIIMOTE),
+            ),
+            selected = player1Type,
+            onSelect = { type ->
+                player1Type = type
+                actions.switchPlayer1Controller(type)
+            },
+        )
         val touchSlot by remember { AppSettingsStore.dataStore.data.map { it.inputOverlaySettings.controllerIndex } }
             .collectAsState(initial = null)
         // which emulated controller the touch controls drive, read again each time the menu opens
@@ -397,6 +444,13 @@ fun EmulationMenuContent(
             description = tr("Uses the device's motion sensors for the GamePad gyro"),
             checked = state.isMotionEnabled,
             onCheckedChange = { on -> actions.updateMenuState { it.copy(isMotionEnabled = on) } },
+        )
+        MenuToggleRow(
+            icon = MenuIcons.Motion,
+            title = tr("Simulated gyro pad (touch)"),
+            description = tr("Tilt the GamePad by dragging an on-screen gyro pad (Fatal Frame, BotW shrines)"),
+            checked = state.isSimulatedGyroEnabled,
+            onCheckedChange = { on -> actions.updateMenuState { it.copy(isSimulatedGyroEnabled = on) } },
         )
         if (state.isMotionEnabled) {
             MenuActionRow(

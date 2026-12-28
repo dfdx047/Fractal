@@ -48,6 +48,13 @@
   - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720) — *Darksiders II*:** Save Slot 1 no desfiladeiro nevado 3D (180.5 MB, 2.784 ms) → **Cold Restart** (logo THQ) → Load Slot 1 (restaurou cena 3D completa + partículas + minimapa sem crash; UI de 5 slots 100% legível em 720×720).
   - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720) — *Injustice: Gods Among Us* (UE3):** Save Slot 1 (84.2 MB, 60 FPS) → **Cold Restart** (créditos WB) → Load Slot 1 (pulou direto de volta a 60 FPS sem crash).
   - **`tools/regression_guard.sh`:** VERDE (61 unit tests, 0 novas violações ArchUnit, 8/8 NEON tests OK).
-- [ ] **Fase 5** — Proteções de controles Wii U, Segunda Tela, PiP, Giroscópio & Áudio do GamePad
+- [x] **Fase 5** — Proteções de controles Wii U, Toque Preso (`#49`), Segunda Tela (`#47`), PiP Flutuante do GamePad, Giroscópio Simulado (`#46`) & Mixagem de Áudio do GamePad na TV (`#36`)
+  - **`#49` Toque preso (`InputOverlayView.kt`):** reconciliação de ponteiros ativos a cada `ACTION_DOWN`/`ACTION_MOVE`/`ACTION_UP` + `releaseAllPlayInputs()` em `onWindowFocusChanged(false)`, `onVisibilityChanged`, `onDetachedFromWindow` e `rebuild()`.
+  - **Requisitos de Controle Wii U (`ControllerRequirements.kt` + 3 testes unitários) + Troca Rápida ao Vivo:** aviso acionável no boot para jogos que exigem GamePad/Wiimote (*Star Fox Zero*, *Splatoon*, *Captain Toad*, *Game & Wario*, *Nintendo Land*, *Fatal Frame*, *ZombiU*, *Wii Sports Club*, *Just Dance 2019*) + seletor ao vivo `GamePad / Pro / Classic / Wiimote` no menu lateral.
+  - **`#47` Segunda Tela (`PadPresentation.kt`):** priorização de telas secundárias internas/embutidas (portáteis dual-screen como AYN Thor) antes de monitores externos HDMI/TV.
+  - **GamePad PiP Flutuante (`EmulationScreen.kt` + `EmulationMenu.kt`):** janela 16:9 arrastável sobre a TV em tela cheia com `setZOrderMediaOverlay(true)` e preservação da `MainSurface` (validado ao vivo em *The Wind Waker HD* no POCO X6 Pro sem recriar o swapchain da TV).
+  - **`#46` Giroscópio Simulado (`SimulatedGyroOverlay.kt`):** pad flutuante arrastável a 60 Hz alimentando `NativeInput.onDeviceMotion` com botão `Centralizar` (validado ao vivo no POCO X6 Pro).
+  - **`#36` Áudio do GamePad mixado na TV (`ax_out.cpp` + `CemuConfig::mix_pad_audio_to_tv` default `true` + `AudioSettingsScreen` + Menu Lateral):** mixa stereo DRC em TV (com clamp `sint16`) quando áudio separado do GamePad está desligado; persistência `<MixPadAudioToTV>true</MixPadAudioToTV>` confirmada em `settings.xml`.
+  - **`tools/regression_guard.sh`:** VERDE (64 testes unitários, 0 novas violações ArchUnit, 8/8 NEON tests OK).
 - [ ] **Fase 6** — 20 Issues (`#28`–`#49`), Bateria Ubisoft & Zelda & Pipeline de Shaders
 - [ ] **Fase 7** — Novos motores baixados, auditoria Zero-Trust final, APK Release & relatórios finais

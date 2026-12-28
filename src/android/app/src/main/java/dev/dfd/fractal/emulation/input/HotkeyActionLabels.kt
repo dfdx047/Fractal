@@ -21,6 +21,8 @@ fun HotkeyAction.displayName(): String = when (this) {
     HotkeyAction.QUICK_SAVE -> tr("Quick save state")
     HotkeyAction.QUICK_LOAD -> tr("Quick load state")
     HotkeyAction.SAVE_STATE_MENU -> tr("Save states menu")
+    HotkeyAction.TOGGLE_PAD_PIP -> tr("Toggle floating GamePad PiP")
+    HotkeyAction.TOGGLE_SIMULATED_GYRO -> tr("Toggle simulated gyro")
 }
 
 /** Short text drawn on an on-screen shortcut button that has no label of its own. */
@@ -41,4 +43,6 @@ fun HotkeyAction.shortLabel(): String = when (this) {
     HotkeyAction.QUICK_SAVE -> tr("Q.Save")
     HotkeyAction.QUICK_LOAD -> tr("Q.Load")
     HotkeyAction.SAVE_STATE_MENU -> tr("States")
+    HotkeyAction.TOGGLE_PAD_PIP -> tr("PiP")
+    HotkeyAction.TOGGLE_SIMULATED_GYRO -> tr("SimGyro")
 }

@@ -128,20 +128,26 @@ object ControllerTypeHint {
      * Makes controller 1 the type of [suggestion] with its gamepad mapped (the touch controls follow the type), saves
      * it as a profile and sets it in this game's profile, also for the running game. Returns false when it failed.
      */
-    fun apply(context: Context, suggestion: Suggestion, titleId: Long): Boolean = try {
+    fun apply(context: Context, suggestion: Suggestion, titleId: Long): Boolean =
+        applyType(context, titleId, suggestion.fix.controllerType, suggestion.device)
+
+    fun applyType(
+        context: Context,
+        titleId: Long,
+        controllerType: Int,
+        preferredDevice: InputDevice? = null,
+    ): Boolean = try {
         val slot = 0
-        val profile = GameControllerType.set(titleId, suggestion.fix.controllerType).getOrThrow()!!
+        val profile = GameControllerType.set(titleId, controllerType).getOrThrow()!!
         check(NativeInput.useControllerProfileInRunningGame(slot, profile)) { "can't load $profile" }
-        // the running game gets the gamepad now; at the next start the automatic mapping puts it there
-        val device = suggestion.device ?: AutoControllerMapping.listAutoMappableControllers().firstOrNull()
+        val device = preferredDevice ?: AutoControllerMapping.listAutoMappableControllers().firstOrNull()
         if (device != null) {
             InputMapper.mapAllInputs(device.id, slot, AutoControllerMapping.defaultLayout(context))
-            // the connected-device list again, so the newly mapped device counts as connected (like the automatic mapping)
             NativeInput.setControllers(listGameControllers().map { it.toControllerInfo() }.toTypedArray())
         }
         true
     } catch (e: Exception) {
-        Log.w(TAG, "can't apply ${suggestion.fix}", e)
+        Log.w(TAG, "can't apply controller type $controllerType", e)
         false
     }
 }

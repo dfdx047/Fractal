@@ -217,6 +217,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	input_channels = audio.get("InputChannels", kMono);
 	tv_volume = audio.get("TVVolume", 20);
 	pad_volume = audio.get("PadVolume", 0);
+	mix_pad_audio_to_tv = audio.get("MixPadAudioToTV", true);
 	input_volume = audio.get("InputVolume", 20);
 	portal_volume = audio.get("PortalVolume", 20);
 
@@ -429,6 +430,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	audio.set("InputChannels", input_channels);
 	audio.set("TVVolume", tv_volume);
 	audio.set("PadVolume", pad_volume);
+	audio.set("MixPadAudioToTV", mix_pad_audio_to_tv.GetValue());
 	audio.set("InputVolume", input_volume);
 	audio.set("PortalVolume", portal_volume);
 	audio.set("TVDevice", boost::nowide::narrow(tv_device).c_str());

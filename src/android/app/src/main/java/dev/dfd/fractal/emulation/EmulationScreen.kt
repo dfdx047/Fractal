@@ -7,14 +7,21 @@ import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dfd.fractal.common.settings.GamePadPosition
+import dev.dfd.fractal.common.input.ControllerRequirements
 import dev.dfd.fractal.common.settings.HotkeyAction
 import dev.dfd.fractal.common.ui.extensions.showMessage
 import dev.dfd.fractal.common.ui.localization.tr
@@ -62,6 +70,8 @@ import dev.dfd.fractal.emulation.emulatedusbdevices.EmulatedUSBDevicesDialog
 import dev.dfd.fractal.emulation.input.ControllerTypeHint
 import dev.dfd.fractal.emulation.input.HotkeyManager
 import dev.dfd.fractal.emulation.input.InputApiUsage
+import dev.dfd.fractal.emulation.input.SimulatedGyroOverlay
+import dev.dfd.fractal.nativeinterface.NativeInput
 import dev.dfd.fractal.settings.input.controller.AutoControllerMapping
 import dev.dfd.fractal.common.ui.localization.controllerTypeToString
 import kotlinx.coroutines.delay
@@ -334,6 +344,21 @@ fun EmulationScreen(
                 closeDrawer()
                 showSaveStatesDialog = true
             }
+
+            HotkeyAction.TOGGLE_PAD_PIP -> {
+                applyMenuState {
+                    val enablePip = !it.isPadFloatingPip
+                    it.copy(isPadVisible = if (enablePip) true else it.isPadVisible, isPadFloatingPip = enablePip)
+                }
+            }
+
+            HotkeyAction.TOGGLE_SIMULATED_GYRO -> {
+                applyMenuState { it.copy(isSimulatedGyroEnabled = !it.isSimulatedGyroEnabled) }
+                snackbarHostState.showMessage(
+                    scope,
+                    if (viewModel.sideMenuState.value.isSimulatedGyroEnabled) tr("Simulated gyro enabled") else tr("Simulated gyro disabled"),
+                )
+            }
         }
     }
 
@@ -428,6 +453,35 @@ fun EmulationScreen(
             AutoControllerMapping.showMappedToast(context, AutoControllerMapping.mapConnectedControllers(context))
         }
         overlayController.rebuild()
+
+        // Immediate protection against known Wii U title controller requirements (e.g. Star Fox Zero, Splatoon, Wii Sports Club)
+        run {
+            val titleId = runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+            val currentType = runCatching {
+                if (NativeInput.isControllerDisabled(0)) NativeInput.EmulatedControllerType.DISABLED
+                else NativeInput.getControllerType(0)
+            }.getOrDefault(NativeInput.EmulatedControllerType.VPAD)
+            val incompat = if (titleId != 0L) ControllerRequirements.isIncompatible(titleId, currentType) else null
+            if (incompat != null && !ControllerTypeHint.wasShown(context, titleId)) {
+                ControllerTypeHint.markShown(context, titleId)
+                val targetName = controllerTypeToString(incompat.recommendedControllerType)
+                val result = snackbarHostState.showSnackbar(
+                    message = tr("{0} requires {1} to play properly.", incompat.titleHint, targetName),
+                    actionLabel = tr("Switch to {0}", targetName),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    val ok = ControllerTypeHint.applyType(context, titleId, incompat.recommendedControllerType)
+                    overlayController.rebuild()
+                    snackbarHostState.showMessage(
+                        scope,
+                        if (ok) tr("Controller 1 is now {0} in this game. You can change it in the game's settings.", targetName)
+                        else tr("Couldn't change the controller"),
+                    )
+                }
+            }
+        }
         var waited = 0L
         for (at in ControllerTypeHint.CHECK_DELAYS_MS) {
             delay(at - waited)
@@ -552,6 +606,18 @@ fun EmulationScreen(
                 panel = EmulationPanel.GamePacks(game)
                 closeDrawer()
             }
+
+            override fun switchPlayer1Controller(controllerType: Int) {
+                val titleId = runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+                if (titleId == 0L) return
+                val ok = ControllerTypeHint.applyType(context, titleId, controllerType)
+                overlayController.rebuild()
+                snackbarHostState.showMessage(
+                    scope,
+                    if (ok) tr("Controller 1 is now {0} in this game.", controllerTypeToString(controllerType))
+                    else tr("Couldn't change the controller"),
+                )
+            }
         }
     }
 
@@ -607,6 +673,13 @@ fun EmulationScreen(
         )
 
         // above the on-screen controls, taking only the touches on itself; out of the way while they are edited
+        if (sideMenuState.isSimulatedGyroEnabled && session == null && isEmulationInitialized && emulationError == null) {
+            SimulatedGyroOverlay(
+                physicalMotionEnabled = sideMenuState.isMotionEnabled,
+                onClose = { applyMenuState { it.copy(isSimulatedGyroEnabled = false) } },
+            )
+        }
+
         val hud = performanceHud
         if (hud != null && hud.enabled && session == null && isEmulationInitialized && emulationError == null) {
             PerformanceHudOverlay(
@@ -803,6 +876,9 @@ private fun EmulationSurfaces(
         onDispose { if (shown) presentation.dismiss() }
     }
 
+    val padInSplit = isPadVisible && !sideMenuState.isPadFloatingPip
+    val padInPip = isPadVisible && sideMenuState.isPadFloatingPip
+
     @Composable
     fun MainSurface(modifier: Modifier) {
         EmulationSurface(
@@ -816,7 +892,7 @@ private fun EmulationSurfaces(
 
     @Composable
     fun PadSurface(modifier: Modifier) {
-        if (isPadVisible) {
+        if (padInSplit) {
             EmulationSurface(
                 modifier = modifier,
                 isTV = false,
@@ -836,8 +912,64 @@ private fun EmulationSurfaces(
         }
     }
 
-    LinearLayout(isVertical) { itemModifier ->
-        SurfacesInOrder(itemModifier)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // MainSurface stays permanently mounted in LinearLayout so toggling PiP NEVER destroys the TV swapchain!
+        LinearLayout(isVertical) { itemModifier ->
+            SurfacesInOrder(itemModifier)
+        }
+
+        if (padInPip) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val maxW = with(density) { maxWidth.toPx() }
+            val maxH = with(density) { maxHeight.toPx() }
+            val frac = (sideMenuState.padSizePercent / 200f).coerceIn(0.22f, 0.48f)
+            val pipW = (maxW * frac).coerceAtLeast(with(density) { 180.dp.toPx() })
+            val pipH = (pipW * 9f / 16f).coerceAtMost(maxH * 0.60f)
+            val barH = with(density) { 26.dp.toPx() }
+            var offX by remember(maxW) { androidx.compose.runtime.mutableFloatStateOf((maxW - pipW - 20f).coerceAtLeast(8f)) }
+            var offY by remember(maxH) { androidx.compose.runtime.mutableFloatStateOf(with(density) { 44.dp.toPx() }) }
+
+            Column(
+                modifier = Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(offX.toInt(), offY.toInt()) }
+                    .size(
+                        width = with(density) { pipW.toDp() },
+                        height = with(density) { (pipH + barH).toDp() },
+                    )
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.85f))
+                    .border(1.5.dp, FractalTheme.colors.accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .background(FractalTheme.colors.surfaceHigh.copy(alpha = 0.92f))
+                        .pointerInput(maxW, maxH, pipW, pipH) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                offX = (offX + drag.x).coerceIn(4f, (maxW - pipW - 4f).coerceAtLeast(4f))
+                                offY = (offY + drag.y).coerceIn(4f, (maxH - pipH - barH - 4f).coerceAtLeast(4f))
+                            }
+                        }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        tr("GamePad PiP · drag"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FractalTheme.colors.accent,
+                        maxLines = 1,
+                    )
+                }
+                EmulationSurface(
+                    modifier = Modifier.fillMaxSize(),
+                    isTV = false,
+                    holderCallback = padHolderCallback,
+                    overlayAboveMainSurface = true,
+                )
+            }
+        }
     }
 }
 
@@ -867,12 +999,16 @@ private fun EmulationSurface(
     holderCallback: SurfaceHolder.Callback,
     afterInit: () -> Unit = {},
     onView: (SurfaceView?) -> Unit = {},
+    overlayAboveMainSurface: Boolean = false,
 ) {
     DisposableEffect(Unit) { onDispose { onView(null) } }
     AndroidView(
         modifier = modifier,
         factory = { context ->
             SurfaceView(context).apply {
+                if (overlayAboveMainSurface) {
+                    setZOrderMediaOverlay(true)
+                }
                 var initialized = false
 
                 fun tryInit(holder: SurfaceHolder, width: Int, height: Int) {

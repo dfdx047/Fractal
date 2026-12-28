@@ -422,6 +422,18 @@ Java_dev_dfd_fractal_nativeinterface_NativeSettings_setAudioDeviceVolume([[maybe
 	deviceVolume = volume;
 }
 
+extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_getMixPadAudioToTv([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return GetConfig().mix_pad_audio_to_tv.GetValue() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_dev_dfd_fractal_nativeinterface_NativeSettings_setMixPadAudioToTv([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jboolean enabled)
+{
+	GetConfig().mix_pad_audio_to_tv = (enabled == JNI_TRUE);
+}
+
 extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
 Java_dev_dfd_fractal_nativeinterface_NativeSettings_getAudioLatency([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
 {

@@ -28,4 +28,6 @@ enum class HotkeyAction {
     QUICK_SAVE,
     QUICK_LOAD,
     SAVE_STATE_MENU,
+    TOGGLE_PAD_PIP,
+    TOGGLE_SIMULATED_GYRO,
 }

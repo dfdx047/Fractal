@@ -63,6 +63,15 @@ fun AudioSettingsScreen(navigateBack: () -> Unit) {
         )
         Header(tr("GamePad"))
         Toggle(
+            label = tr("Mix GamePad audio into TV"),
+            description = tr("Routes GamePad speaker audio (e.g. Star Fox Zero radio voices) into the TV output when separate GamePad audio is off"),
+            initialCheckedState = NativeSettings::getMixPadAudioToTv,
+            onCheckedChanged = {
+                NativeSettings.setMixPadAudioToTv(it)
+                NativeSettings.saveSettings()
+            },
+        )
+        Toggle(
             label = tr("Audio output"),
             description = tr("Enable audio output for the Wii U GamePad"),
             initialCheckedState = { NativeSettings.getAudioDeviceEnabled(false) },

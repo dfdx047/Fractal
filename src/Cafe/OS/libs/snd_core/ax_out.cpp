@@ -154,6 +154,11 @@ namespace snd_core
 	sint16 tempTVChannelData[AX_SAMPLES_MAX * AX_TV_CHANNEL_COUNT * AX_FRAMES_PER_GROUP] = {};
 	sint32 tempAudioBlockCounter = 0;
 
+	// Mix GamePad (DRC) audio into TV output when separate pad audio is disabled (fixes #36 Star Fox Zero radio voices)
+	sint16 s_mixedDrcBlock[AX_SAMPLES_MAX * 6 * AX_FRAMES_PER_GROUP] = {};
+	uint32 s_mixedDrcChannels = 2;
+	std::atomic<bool> s_hasMixedDrcBlock{false};
+
 
 	sint16 __buf_AXDRCDMABuffers_0[AX_SAMPLES_MAX * 6];
 	sint16 __buf_AXDRCDMABuffers_1[AX_SAMPLES_MAX * 6];
@@ -212,8 +217,37 @@ namespace snd_core
 		tempAudioBlockCounter++;
 		if (tempAudioBlockCounter == AX_FRAMES_PER_GROUP)
 		{
-			if(g_tvAudio)
+			if (g_tvAudio)
+			{
+				if (!g_padAudio && GetConfig().mix_pad_audio_to_tv.GetValue() &&
+					s_hasMixedDrcBlock.exchange(false, std::memory_order_acquire))
+				{
+					const uint32 totalFrames = AX_SAMPLES_PER_3MS_48KHZ * AX_FRAMES_PER_GROUP;
+					const uint32 drcCh = s_mixedDrcChannels;
+					if (channels == 1)
+					{
+						for (uint32 f = 0; f < totalFrames; ++f)
+						{
+							const sint32 drcL = s_mixedDrcBlock[f * drcCh];
+							const sint32 drcR = (drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL;
+							const sint32 mixed = static_cast<sint32>(tempTVChannelData[f]) + ((drcL + drcR) / 2);
+							tempTVChannelData[f] = static_cast<sint16>(std::clamp<sint32>(mixed, -32768, 32767));
+						}
+					}
+					else if (channels >= 2)
+					{
+						for (uint32 f = 0; f < totalFrames; ++f)
+						{
+							const sint32 drcL = s_mixedDrcBlock[f * drcCh];
+							const sint32 drcR = (drcCh >= 2) ? s_mixedDrcBlock[f * drcCh + 1] : drcL;
+							const uint32 tvIdx = f * channels;
+							tempTVChannelData[tvIdx] = static_cast<sint16>(std::clamp<sint32>(static_cast<sint32>(tempTVChannelData[tvIdx]) + drcL, -32768, 32767));
+							tempTVChannelData[tvIdx + 1] = static_cast<sint16>(std::clamp<sint32>(static_cast<sint32>(tempTVChannelData[tvIdx + 1]) + drcR, -32768, 32767));
+						}
+					}
+				}
 				g_tvAudio->FeedBlock(tempTVChannelData);
+			}
 
 			tempAudioBlockCounter = 0;
 		}
@@ -349,7 +383,19 @@ namespace snd_core
 		if (tempDRCAudioBlockCounter == AX_FRAMES_PER_GROUP)
 		{
 			if (g_padAudio)
+			{
 				g_padAudio->FeedBlock(tempDRCChannelData);
+			}
+			else if (GetConfig().mix_pad_audio_to_tv.GetValue())
+			{
+				const size_t totalSamples = static_cast<size_t>(AX_SAMPLES_PER_3MS_48KHZ) * AX_FRAMES_PER_GROUP * channels;
+				if (totalSamples <= std::size(s_mixedDrcBlock))
+				{
+					std::memcpy(s_mixedDrcBlock, tempDRCChannelData, totalSamples * sizeof(sint16));
+					s_mixedDrcChannels = channels;
+					s_hasMixedDrcBlock.store(true, std::memory_order_release);
+				}
+			}
 
 			tempDRCAudioBlockCounter = 0;
 		}

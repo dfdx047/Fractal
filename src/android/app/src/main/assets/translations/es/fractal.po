@@ -4145,3 +4145,69 @@ msgstr "Versión del juego incompatible con este estado"
 
 msgid "Save state failed (code {0})"
 msgstr "Error de estado guardado (código {0})"
+
+msgid "Mix GamePad audio into TV"
+msgstr "Mezclar audio del GamePad en la TV"
+
+msgid "Routes GamePad speaker audio (e.g. Star Fox Zero radio voices) into the TV output when separate GamePad audio is off"
+msgstr "Envía el audio del altavoz del GamePad (ej. voces de radio de Star Fox Zero) a la TV cuando el audio separado del GamePad está apagado"
+
+msgid "Hear GamePad speaker voices and SFX (e.g. Star Fox Zero) through TV audio"
+msgstr "Escucha voces y efectos del altavoz del GamePad (ej. Star Fox Zero) por el audio de la TV"
+
+msgid "Floating GamePad (PiP)"
+msgstr "GamePad flotante (PiP)"
+
+msgid "Overlays a draggable GamePad window on top of fullscreen TV"
+msgstr "Superpone una ventana arrastrable del GamePad sobre la TV en pantalla completa"
+
+msgid "GamePad PiP · drag"
+msgstr "GamePad PiP · arrastrar"
+
+msgid "Quick controller switch (Player 1)"
+msgstr "Cambio rápido de mando (Jugador 1)"
+
+msgid "Switches Player 1 live for this game and updates touch controls right away"
+msgstr "Cambia el mando del Jugador 1 en vivo en este juego y actualiza los controles táctiles al instante"
+
+msgid "Controller 1 is now {0} in this game."
+msgstr "El mando 1 ahora es {0} en este juego."
+
+msgid "{0} requires {1} to play properly."
+msgstr "{0} requiere {1} para jugar correctamente."
+
+msgid "Switch to {0}"
+msgstr "Cambiar a {0}"
+
+msgid "Simulated gyro pad (touch)"
+msgstr "Giroscopio simulado (táctil)"
+
+msgid "Tilt the GamePad by dragging an on-screen gyro pad (Fatal Frame, BotW shrines)"
+msgstr "Inclina el GamePad arrastrando un pad de giroscopio en pantalla (Fatal Frame, santuarios de BotW)"
+
+msgid "Simulated gyro enabled"
+msgstr "Giroscopio simulado activado"
+
+msgid "Simulated gyro disabled"
+msgstr "Giroscopio simulado desactivado"
+
+msgid "Toggle floating GamePad PiP"
+msgstr "Alternar GamePad flotante (PiP)"
+
+msgid "Toggle simulated gyro"
+msgstr "Alternar giroscopio simulado"
+
+msgid "Gyro Pad"
+msgstr "Pad Gyro"
+
+msgid "Center"
+msgstr "Centrar"
+
+msgid "Drag to tilt · Drag title to move"
+msgstr "Arrastra p/ inclinar · Título p/ mover"
+
+msgid "PiP"
+msgstr "PiP"
+
+msgid "SimGyro"
+msgstr "SimGyro"

@@ -33,9 +33,20 @@ fun rememberSecondDisplay(): Display? {
     DisposableEffect(displayManager, activity) {
         fun update() {
             val gameDisplayId = activity.display?.displayId ?: Display.DEFAULT_DISPLAY
-            secondDisplay = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-                .firstOrNull { it.displayId != gameDisplayId && it.state != Display.STATE_OFF }
-                ?: displayManager.displays.firstOrNull { it.displayId != gameDisplayId && it.state != Display.STATE_OFF }
+            val activeOthers = displayManager.displays.filter {
+                it.displayId != gameDisplayId && it.state != Display.STATE_OFF
+            }
+            val presentationIds = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+                .map { it.displayId }
+                .toSet()
+            // Fixes #47: dual-screen handhelds (e.g. AYN Thor) expose their built-in second panel as a non-presentation
+            // display or with "Built-in" name; prefer built-in secondary displays before external HDMI/TV displays.
+            secondDisplay = activeOthers.firstOrNull { d ->
+                (d.flags and Display.FLAG_PRESENTATION) == 0 ||
+                    d.name.contains("built-in", ignoreCase = true) ||
+                    d.name.contains("internal", ignoreCase = true)
+            } ?: activeOthers.firstOrNull { it.displayId in presentationIds }
+                ?: activeOthers.firstOrNull()
         }
 
         val listener = object : DisplayManager.DisplayListener {

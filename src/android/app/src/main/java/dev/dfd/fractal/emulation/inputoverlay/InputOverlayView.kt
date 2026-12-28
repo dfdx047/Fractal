@@ -254,8 +254,55 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
 
     /** Builds the inputs again, e.g. after the emulated controller type changed. */
     fun rebuild() {
+        releaseAllPlayInputs()
         setInputs()
         invalidate()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) releaseAllPlayInputs()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) releaseAllPlayInputs()
+    }
+
+    /** Releases every held button, stick, D-pad, and passthrough touch (fixes #49 stuck touch controls). */
+    fun releaseAllPlayInputs() {
+        val now = System.nanoTime()
+        val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        try {
+            for (i in 0 until pointerInputs.size) pointerInputs[i].onTouch(cancel)
+        } finally {
+            cancel.recycle()
+        }
+        for (id in 0 until MAX_POINTER_ID) {
+            val button = pointerButtons[id] ?: continue
+            pointerButtons[id] = null
+            button.pointerUp(now)
+        }
+        if (passthroughPointerId != -1) {
+            passthroughPointerId = -1
+            NativeInput.onTouchUp(0, 0, true)
+        }
+        invalidate()
+    }
+
+    /** Drops any pointer IDs that are no longer active in [event] so missed UP events can never leave inputs stuck. */
+    private fun reconcileActivePointers(event: MotionEvent, now: Long, excludePointerId: Int = -1) {
+        for (id in 0 until MAX_POINTER_ID) {
+            val button = pointerButtons[id] ?: continue
+            if (id == excludePointerId || event.findPointerIndex(id) < 0) {
+                pointerButtons[id] = null
+                button.pointerUp(now)
+            }
+        }
+        if (passthroughPointerId != -1 && (passthroughPointerId == excludePointerId || event.findPointerIndex(passthroughPointerId) < 0)) {
+            passthroughPointerId = -1
+            NativeInput.onTouchUp(0, 0, true)
+        }
     }
 
     fun setVisible(isVisible: Boolean) {
@@ -305,6 +352,7 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(statsWatcher)
+        releaseAllPlayInputs()
         releaseAll()
         controller?.view = null
     }
@@ -842,6 +890,10 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
         var handled = false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && event.pointerCount == 1) {
+                    // Fresh gesture: any stale pointer still held from a dropped UP/CANCEL must be released now
+                    reconcileActivePointers(event, now)
+                }
                 for (i in 0 until pointerInputs.size) {
                     if (pointerInputs[i].onTouch(event)) return true
                 }
@@ -867,6 +919,7 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
             }
 
             MotionEvent.ACTION_MOVE -> {
+                reconcileActivePointers(event, now)
                 for (i in 0 until pointerInputs.size) {
                     if (pointerInputs[i].onTouch(event)) handled = true
                 }
@@ -914,6 +967,10 @@ class InputOverlayView(context: Context) : View(context), View.OnTouchListener,
                     passthroughPointerId = -1
                     NativeInput.onTouchUp(event.getX(index).toInt(), event.getY(index).toInt(), true)
                     handled = true
+                }
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    // Last finger lifted: sweep any orphaned pointer IDs
+                    reconcileActivePointers(event, now, excludePointerId = pointerId)
                 }
             }
 
