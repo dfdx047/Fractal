@@ -8,6 +8,7 @@
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "GX2.h"
 #include "GX2_Command.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "GX2_Shader.h"
 #include "GX2_Misc.h"
@@ -64,6 +65,36 @@ namespace GX2
 	CafeStaticVar<GX2CommandState> s_commandState{s_gx2StaticData};
 	GX2PerCoreCBState s_mainCoreLastCommandState;
 	bool s_cbBufferIsInternallyAllocated;
+
+	void SaveState_CaptureCommandState(SaveStateCommandBlob& out)
+	{
+		auto encode = [](const GX2PerCoreCBState& src, SaveStateCBSlot& dst) {
+			dst.bufferMptr = src.bufferPtr ? memory_getVirtualOffsetFromPointer(src.bufferPtr) : MPTR_NULL;
+			dst.bufferSizeInU32s = src.bufferSizeInU32s;
+			dst.currentWriteMptr = src.currentWritePtr ? memory_getVirtualOffsetFromPointer(src.currentWritePtr) : MPTR_NULL;
+			dst.isDisplayList = src.isDisplayList ? 1 : 0;
+			dst.pad[0] = dst.pad[1] = dst.pad[2] = 0;
+		};
+		for (int i = 0; i < 3; ++i)
+			encode(s_perCoreCBState[i], out.perCore[i]);
+		encode(s_mainCoreLastCommandState, out.mainCoreLast);
+		out.cbBufferInternallyAllocated = s_cbBufferIsInternallyAllocated ? 1 : 0;
+		out.pad[0] = out.pad[1] = out.pad[2] = 0;
+	}
+
+	void SaveState_RestoreCommandState(const SaveStateCommandBlob& in)
+	{
+		auto decode = [](const SaveStateCBSlot& src, GX2PerCoreCBState& dst) {
+			dst.bufferPtr = reinterpret_cast<uint32be*>(memory_getPointerFromVirtualOffsetAllowNull(src.bufferMptr));
+			dst.bufferSizeInU32s = src.bufferSizeInU32s;
+			dst.currentWritePtr = reinterpret_cast<uint32be*>(memory_getPointerFromVirtualOffsetAllowNull(src.currentWriteMptr));
+			dst.isDisplayList = src.isDisplayList != 0;
+		};
+		for (int i = 0; i < 3; ++i)
+			decode(in.perCore[i], s_perCoreCBState[i]);
+		decode(in.mainCoreLast, s_mainCoreLastCommandState);
+		s_cbBufferIsInternallyAllocated = in.cbBufferInternallyAllocated != 0;
+	}
 
 	void GX2Command_StartNewCommandBuffer(uint32 numU32s);
 

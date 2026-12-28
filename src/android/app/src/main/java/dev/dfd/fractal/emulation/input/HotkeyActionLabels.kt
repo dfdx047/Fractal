@@ -18,6 +18,9 @@ fun HotkeyAction.displayName(): String = when (this) {
     HotkeyAction.CYCLE_UPSCALE_FILTER -> tr("Next upscale filter")
     HotkeyAction.TOGGLE_MOTION -> tr("Enable / disable motion")
     HotkeyAction.CALIBRATE_MOTION -> tr("Calibrate gyro")
+    HotkeyAction.QUICK_SAVE -> tr("Quick save state")
+    HotkeyAction.QUICK_LOAD -> tr("Quick load state")
+    HotkeyAction.SAVE_STATE_MENU -> tr("Save states menu")
 }
 
 /** Short text drawn on an on-screen shortcut button that has no label of its own. */
@@ -35,4 +38,7 @@ fun HotkeyAction.shortLabel(): String = when (this) {
     HotkeyAction.CYCLE_UPSCALE_FILTER -> tr("Filter")
     HotkeyAction.TOGGLE_MOTION -> tr("Motion")
     HotkeyAction.CALIBRATE_MOTION -> tr("Gyro")
+    HotkeyAction.QUICK_SAVE -> tr("Q.Save")
+    HotkeyAction.QUICK_LOAD -> tr("Q.Load")
+    HotkeyAction.SAVE_STATE_MENU -> tr("States")
 }

@@ -1,6 +1,7 @@
 #include "Cafe/HW/Espresso/Debugger/GuestWatch.h"
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/OS/libs/coreinit/coreinit.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 
 /*
@@ -299,6 +300,21 @@ namespace coreinit
 		osLib_addFunction("coreinit", "LCStoreDMABlocks", coreinitExport_LCStoreDMABlocks);
 		osLib_addFunction("coreinit", "LCWaitDMAQueue", coreinitExport_LCWaitDMAQueue);
 
+	}
+
+	void SaveState_CaptureLockedCache(SaveStateLockedCacheBlob& out)
+	{
+		static_assert(sizeof(out.cacheMask) == sizeof(lcCacheMask));
+		std::memcpy(out.cacheMask, lcCacheMask, sizeof(lcCacheMask));
+		std::memcpy(out.allocatedBlocks, lcAllocatedBlocks, sizeof(lcAllocatedBlocks));
+		std::memcpy(out.isEnabled, LCIsEnabled, sizeof(LCIsEnabled));
+	}
+
+	void SaveState_RestoreLockedCache(const SaveStateLockedCacheBlob& in)
+	{
+		std::memcpy(lcCacheMask, in.cacheMask, sizeof(lcCacheMask));
+		std::memcpy(lcAllocatedBlocks, in.allocatedBlocks, sizeof(lcAllocatedBlocks));
+		std::memcpy(LCIsEnabled, in.isEnabled, sizeof(LCIsEnabled));
 	}
 
 }

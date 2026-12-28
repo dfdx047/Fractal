@@ -1,6 +1,7 @@
 #include <unordered_set>
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "Cafe/HW/Latte/Core/LatteDRS.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/FrameGen/LosslessDll.h"

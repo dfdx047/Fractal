@@ -3,6 +3,8 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Time.h"
+#include "Cafe/OS/RPL/rpl.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "util/helpers/fspinlock.h"
 
 namespace coreinit
@@ -50,6 +52,7 @@ namespace coreinit
 
 	void OSWaitEvent(OSEvent* event)
 	{
+		ScopedSaveStateWaitMode _ssWait(1);
 		__OSLockScheduler();
 		OSWaitEventInternal(event);
 		__OSUnlockScheduler();
@@ -100,6 +103,7 @@ namespace coreinit
 			data.thread = OSGetCurrentThread();
 			data.threadQueue = &event->threadQueue;
 			data.hasTimeout = false;
+			ScopedSaveStateWaitMode _ssWait(2, 0);
 			auto hostAlarm = coreinit::OSHostAlarmCreate(OSGetTime() + coreinit::EspressoTime::ConvertNsToTimerTicks(timeout), 0, _OSWaitEventWithTimeoutHandler, &data);
 			event->threadQueue.queueAndWait(OSGetCurrentThread());
 			coreinit::OSHostAlarmDestroy(hostAlarm);
@@ -237,6 +241,7 @@ namespace coreinit
 			if (mutex->owner == nullptr)
 			{
 				// acquire lock
+				currentThread->waitingForMutex = nullptr;
 				mutex->owner = currentThread;
 				cemu_assert_debug(mutex->lockCount == 0);
 				mutex->lockCount = 1;
@@ -368,11 +373,36 @@ namespace coreinit
 		if (!mutex->threadQueue.isEmpty())
 			mutex->threadQueue.wakeupEntireWaitQueue(false);
 		// wait on condition
-		cond->threadQueue.queueAndWait(currentThread);
+		{
+			ScopedSaveStateWaitMode _ssWait(3, static_cast<uint32>(prevLockCount));
+			cond->threadQueue.queueAndWait(currentThread);
+		}
 		// reacquire mutex
 		OSLockMutexInternal(mutex);
 		mutex->lockCount = prevLockCount;
 		__OSUnlockScheduler();
+	}
+
+	static uint32 s_waitCondResumeMPTR = 0;
+	static uint32 s_fastCondResumeMPTR = 0;
+
+	static void __OSWaitCondResumeHLE(PPCInterpreter_t* hCPU)
+	{
+		const sint32 prevLockCount = static_cast<sint32>(hCPU->gpr[3]);
+		auto* mutex = reinterpret_cast<OSMutex*>(memory_getPointerFromVirtualOffsetAllowNull(hCPU->gpr[4]));
+		if (mutex)
+		{
+			__OSLockScheduler();
+			OSLockMutexInternal(mutex);
+			mutex->lockCount = prevLockCount > 0 ? prevLockCount : 1;
+			__OSUnlockScheduler();
+		}
+		hCPU->instructionPointer = hCPU->spr.LR;
+	}
+
+	uint32 SaveState_GetWaitCondResumeMPTR()
+	{
+		return s_waitCondResumeMPTR;
 	}
 
 	/************* OSSemaphore ************/
@@ -612,11 +642,31 @@ namespace coreinit
 		if (!fastMutex->threadQueueSmall.isEmpty())
 			fastMutex->threadQueueSmall.wakeupEntireWaitQueue(false);
 		// wait on condition
-		fastCond->threadQueue.queueAndWait(OSGetCurrentThread());
+		{
+			ScopedSaveStateWaitMode _ssWait(4, static_cast<uint32>(prevLockCount));
+			fastCond->threadQueue.queueAndWait(OSGetCurrentThread());
+		}
 		// reacquire mutex
 		__OSUnlockScheduler();
 		OSFastMutex_LockInternal(fastMutex);
 		fastMutex->lockCount = prevLockCount;
+	}
+
+	static void __OSFastCondResumeHLE(PPCInterpreter_t* hCPU)
+	{
+		const sint32 prevLockCount = static_cast<sint32>(hCPU->gpr[3]);
+		auto* fastMutex = reinterpret_cast<OSFastMutex*>(memory_getPointerFromVirtualOffsetAllowNull(hCPU->gpr[4]));
+		if (fastMutex)
+		{
+			OSFastMutex_LockInternal(fastMutex);
+			fastMutex->lockCount = prevLockCount > 0 ? prevLockCount : 1;
+		}
+		hCPU->instructionPointer = hCPU->spr.LR;
+	}
+
+	uint32 SaveState_GetFastCondResumeMPTR()
+	{
+		return s_fastCondResumeMPTR;
 	}
 
 	void OSFastCond_Signal(OSFastCond* fastCond)
@@ -629,6 +679,8 @@ namespace coreinit
 	void InitializeConcurrency()
 	{
 		OSInitEvent(g_rendezvousEvent.GetPtr(), OSEvent::EVENT_STATE::STATE_NOT_SIGNALED, OSEvent::EVENT_MODE::MODE_AUTO);
+		s_waitCondResumeMPTR = RPLLoader_MakePPCCallable(__OSWaitCondResumeHLE);
+		s_fastCondResumeMPTR = RPLLoader_MakePPCCallable(__OSFastCondResumeHLE);
 
 		// OSEvent
 		cafeExportRegister("coreinit", OSInitEvent, LogType::CoreinitThreadSync);

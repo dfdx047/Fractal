@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.map
 interface EmulationMenuActions {
     fun resume()
     fun setPaused(paused: Boolean)
+    fun openSaveStates()
     fun takeScreenshot()
     fun quit()
     fun restartGame()
@@ -221,6 +222,12 @@ fun EmulationMenuContent(
             QuickTile(MenuIcons.Exit, tr("Exit"), actions::quit)
         }
 
+        MenuActionRow(
+            icon = FractalIcons.Layers,
+            title = tr("Save states"),
+            description = tr("Save or load instant snapshots (5 slots with thumbnail and Undo Load)"),
+            onClick = actions::openSaveStates,
+        )
         MenuActionRow(
             icon = FractalIcons.Tune,
             title = tr("Game settings"),

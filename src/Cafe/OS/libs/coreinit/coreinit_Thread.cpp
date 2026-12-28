@@ -5,6 +5,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Time.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
 #include "Cafe/OS/libs/coreinit/coreinit_GHS.h"
 #include "Cafe/OS/libs/snd_core/ax.h"
@@ -89,10 +90,35 @@ namespace coreinit
 		uint8  padding[1024 * 128];
 		PPCInterpreter_t ppcInstance;
 		uint32 selectedCore;
+		uint8 saveStateHleWaitMode{0};
+		uint32 saveStateHleAux{0};
 	};
+
+	ScopedSaveStateWaitMode::ScopedSaveStateWaitMode(uint8 mode, uint32 aux)
+		: prevMode(0), prevAux(0)
+	{
+		if (auto* hostThread = static_cast<OSHostThread*>(Fiber::GetFiberPrivateData()))
+		{
+			prevMode = hostThread->saveStateHleWaitMode;
+			prevAux = hostThread->saveStateHleAux;
+			hostThread->saveStateHleWaitMode = mode;
+			hostThread->saveStateHleAux = aux;
+		}
+	}
+
+	ScopedSaveStateWaitMode::~ScopedSaveStateWaitMode()
+	{
+		if (auto* hostThread = static_cast<OSHostThread*>(Fiber::GetFiberPrivateData()))
+		{
+			hostThread->saveStateHleWaitMode = prevMode;
+			hostThread->saveStateHleAux = prevAux;
+		}
+	}
 
 	// set while the title is paused from the emulator menu: the main core's idle loop sleeps instead of spinning
 	static std::atomic<bool> s_activeThreadsSuspended{false};
+	static std::atomic<bool> s_saveStateFreezeRequested{false};
+	static std::atomic<sint32> s_coresInFiber{0};
 
 	void SuspendActiveThreads()
 	{
@@ -709,6 +735,7 @@ namespace coreinit
 
 	void OSYieldThread()
 	{
+		ScopedSaveStateWaitMode _ssWait(1);
 		PPCCore_switchToScheduler();
 	}
 
@@ -722,8 +749,10 @@ namespace coreinit
 	void OSSleepTicks(uint64 ticks)
 	{
 		cemu_assert_debug(__OSHasSchedulerLock() == false);
+		const uint32 spBefore = PPCInterpreter_getCurrentInstance() ? PPCInterpreter_getCurrentInstance()->gpr[1] : 0;
 		StackAllocator<OSThreadQueue> _threadQueue;
 		OSInitThreadQueue(_threadQueue.GetPointer());
+		ScopedSaveStateWaitMode _ssWait(2, spBefore);
 		__OSLockScheduler();
 		OSHostAlarm* hostAlarm = OSHostAlarmCreate(OSGetTime() + ticks, 0, _OSSleepTicks_alarmHandler, _threadQueue.GetPointer());
 		_threadQueue.GetPointer()->queueAndWait(OSGetCurrentThread());
@@ -895,6 +924,7 @@ namespace coreinit
 		if (OSGetCurrentThread() == thread)
 		{
 			thread->suspendCounter = thread->suspendCounter + 1;
+			ScopedSaveStateWaitMode _ssWait(1);
 			PPCCore_switchToSchedulerWithLock();
 		}
 		else
@@ -922,6 +952,7 @@ namespace coreinit
 
 	void OSSleepThread(OSThreadQueue* threadQueue)
 	{
+		ScopedSaveStateWaitMode _ssWait(1);
 		__OSLockScheduler();
 		threadQueue->queueAndWait(OSGetCurrentThread());
 		__OSUnlockScheduler();
@@ -1414,9 +1445,21 @@ namespace coreinit
 		__OSUnlockScheduler();
 		while (true)
 		{
+			if (s_saveStateFreezeRequested.load(std::memory_order_acquire))
+			{
+				std::this_thread::sleep_for(std::chrono::microseconds(250));
+				if (!sSchedulerActive.load(std::memory_order_relaxed))
+					Fiber::Switch(*__OSSchedulerFiber());
+				continue;
+			}
 			if (!g_coreRunQueueThreadCount[coreIndex].isZero()) // avoid hammering the lock on the main core if there is no runable thread
 			{
 				__OSLockScheduler();
+				if (s_saveStateFreezeRequested.load(std::memory_order_acquire))
+				{
+					__OSUnlockScheduler();
+					continue;
+				}
 				OSThread_t* nextThread = __OSGetNextRunableThread(coreIndex);
 				if (nextThread)
 				{
@@ -1424,7 +1467,9 @@ namespace coreinit
 					const uint64 runNs = PerfHint::NowNs();
 					PerfHint::AddIdleNs(hintRole, runNs - idleSince);
 					sleepGate.OnThreadRuns(runNs);
+					s_coresInFiber.fetch_add(1, std::memory_order_acq_rel);
 					__OSSwitchToThreadFiber(nextThread, coreIndex);
+					s_coresInFiber.fetch_sub(1, std::memory_order_acq_rel);
 					idleSince = PerfHint::NowNs();
 					sleepGate.OnIdleAgain(idleSince);
 				}
@@ -1496,8 +1541,8 @@ namespace coreinit
 		bool isMainThread = g_isMulticoreMode == false || __OSAssignedCoreIndex() == 1;
 
 		// find next thread to run
-		// for main thread we force switching to the idle loop since it calls __OSCheckSystemEvents()
-		if(isMainThread)
+		// for main thread (or SaveState freeze) we force switching to the idle loop
+		if(isMainThread || s_saveStateFreezeRequested.load(std::memory_order_acquire))
 			Fiber::Switch(*g_idleLoopFiber[__OSAssignedCoreIndex()]);
 		else if (OSThread_t* nextThread = __OSGetNextRunableThread(coreIndex))
 		{
@@ -1844,5 +1889,160 @@ namespace coreinit
 			__currentCoreThread[i] = nullptr;
 		__OSInitDefaultThreads();
 		__OSInitTerminatorThreads();
+	}
+
+	bool SaveState_FreezeCores(uint32 timeoutMs)
+	{
+		if (!sSchedulerActive.load(std::memory_order_acquire))
+			return false;
+		s_saveStateFreezeRequested.store(true, std::memory_order_release);
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+		while (true)
+		{
+			if (s_coresInFiber.load(std::memory_order_acquire) == 0)
+			{
+				__OSLockScheduler();
+				if (s_coresInFiber.load(std::memory_order_acquire) == 0)
+					return true;
+				__OSUnlockScheduler();
+			}
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				s_saveStateFreezeRequested.store(false, std::memory_order_release);
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+		}
+	}
+
+	void SaveState_ThawCores()
+	{
+		__OSUnlockScheduler();
+		s_saveStateFreezeRequested.store(false, std::memory_order_release);
+		for (sint32 i = 0; i < Espresso::CORE_COUNT; ++i)
+			g_coreRunQueueThreadCount[i].wakeWaiters();
+	}
+
+	bool SaveState_IsMenuPaused()
+	{
+		return s_activeThreadsSuspended.load(std::memory_order_acquire);
+	}
+
+	void SaveState_AdjustMenuPauseSuspend(sint32 delta)
+	{
+		cemu_assert_debug(__OSHasSchedulerLock());
+		for (sint32 i = 0; i < activeThreadCount; ++i)
+		{
+			auto* thread = reinterpret_cast<OSThread_t*>(memory_getPointerFromVirtualOffsetAllowNull(activeThread[i]));
+			if (!thread)
+				continue;
+			if (delta < 0)
+			{
+				const sint32 prev = thread->suspendCounter;
+				if (prev > 0)
+				{
+					thread->suspendCounter = prev - 1;
+					if (thread->suspendCounter == 0 && thread->state == OSThread_t::THREAD_STATE::STATE_READY)
+						__OSAddReadyThreadToRunQueue(thread);
+				}
+			}
+			else if (delta > 0)
+			{
+				const sint32 prev = thread->suspendCounter;
+				thread->suspendCounter = prev + 1;
+				if (prev == 0)
+					__OSRemoveThreadFromRunQueues(thread);
+			}
+		}
+	}
+
+	void SaveState_CaptureScheduler(std::vector<SaveStateThreadMeta>& outThreads)
+	{
+		cemu_assert_debug(__OSHasSchedulerLock());
+		outThreads.clear();
+		outThreads.reserve(static_cast<size_t>(activeThreadCount));
+		srwlock_activeThreadList.LockRead();
+		for (sint32 i = 0; i < activeThreadCount; ++i)
+		{
+			SaveStateThreadMeta meta{};
+			meta.threadMptr = activeThread[i];
+			auto* thread = reinterpret_cast<OSThread_t*>(memory_getPointerFromVirtualOffsetAllowNull(activeThread[i]));
+			if (thread)
+			{
+				auto it = s_threadToFiber.find(thread);
+				if (it != s_threadToFiber.end() && it->second)
+				{
+					meta.hleWaitMode = it->second->saveStateHleWaitMode;
+					meta.savedAux = it->second->saveStateHleAux;
+				}
+			}
+			outThreads.push_back(meta);
+		}
+		srwlock_activeThreadList.UnlockRead();
+	}
+
+	void SaveState_RestoreScheduler(const std::vector<SaveStateThreadMeta>& threads)
+	{
+		cemu_assert_debug(__OSHasSchedulerLock());
+
+		// Tear down all previous host fibers (safe: all cores are parked in g_idleLoopFiber)
+		for (auto& [t, hostThread] : s_threadToFiber)
+			delete hostThread;
+		s_threadToFiber.clear();
+
+		for (sint32 i = 0; i < Espresso::CORE_COUNT; ++i)
+		{
+			__currentCoreThread[i] = nullptr;
+			g_coreRunQueueThreadCount[i].reset();
+			// Rebuild semaphore count from restored guest-RAM runQueue linked list
+			OSThread_t* cur = g_coreRunQueue.GetPtr()[i].head.GetPtr();
+			uint32 guard = 0;
+			while (cur && guard < 256)
+			{
+				g_coreRunQueueThreadCount[i].increment();
+				cur = cur->linkRun[i].next.GetPtr();
+				++guard;
+			}
+		}
+
+		srwlock_activeThreadList.LockWrite();
+		activeThreadCount = 0;
+		for (const auto& meta : threads)
+		{
+			if (activeThreadCount >= 256)
+				break;
+			auto* thread = reinterpret_cast<OSThread_t*>(memory_getPointerFromVirtualOffsetAllowNull(meta.threadMptr));
+			if (!thread)
+				continue;
+			activeThread[activeThreadCount++] = meta.threadMptr;
+			__OSCreateHostThread(thread);
+
+			if (meta.hleWaitMode == 1)
+			{
+				// One-shot sleep/event/yield/vsync: resume directly at caller LR
+				thread->context.srr0 = _swapEndianU32(thread->context.lr);
+			}
+			else if (meta.hleWaitMode == 2)
+			{
+				// Timeout wait / OSSleepTicks whose host alarm is gone: cancel wait, restore SP, re-enter HLE
+				if (thread->state == OSThread_t::THREAD_STATE::STATE_WAITING && !thread->currentWaitQueue.IsNull())
+					thread->currentWaitQueue.GetPtr()->cancelWait(thread);
+				if (meta.savedAux != 0)
+					thread->context.gpr[1] = _swapEndianU32(meta.savedAux);
+			}
+			else if (meta.hleWaitMode == 3)
+			{
+				// OSWaitCond: pass prevLockCount in r3, keep mutex in r4, resume via HLE reacquire stub
+				thread->context.gpr[3] = _swapEndianU32(meta.savedAux);
+				thread->context.srr0 = SaveState_GetWaitCondResumeMPTR();
+			}
+			else if (meta.hleWaitMode == 4)
+			{
+				// OSFastCond_Wait: pass prevLockCount in r3, keep fastMutex in r4, resume via HLE reacquire stub
+				thread->context.gpr[3] = _swapEndianU32(meta.savedAux);
+				thread->context.srr0 = SaveState_GetFastCondResumeMPTR();
+			}
+		}
+		srwlock_activeThreadList.UnlockWrite();
 	}
 }

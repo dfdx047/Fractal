@@ -17,6 +17,7 @@
 #include "Cafe/OS/libs/TCL/TCL.h" // TCL currently handles the GPU command ringbuffer
 
 #include "Cafe/CafeSystem.h"
+#include "Cafe/SaveState/SaveState.h"
 
 #include <boost/container/small_vector.hpp>
 
@@ -198,7 +199,10 @@ void LatteCP_signalEnterWait()
 */
 uint32 LatteTiming_GetMicrosecondsUntilNextVSync(uint32 maxUs);
 
-uint32 LatteCP_readU32Deprc()
+static void LatteCP_ClearLastWaitForSaveState();
+
+template<bool AllowSaveState>
+uint32 LatteCP_readU32DeprcImpl()
 {
 	// spin for a few rounds (new commands usually follow quickly), then sleep until woken by new commands,
 	// another job or the next vsync. Spinning all the time kept a fast host core busy and read the clock
@@ -210,6 +214,11 @@ uint32 LatteCP_readU32Deprc()
 	// no display list active
 	while (true)
 	{
+		if constexpr (AllowSaveState)
+		{
+			if (SaveState::ProcessPending())
+				LatteCP_ClearLastWaitForSaveState();
+		}
 		uint32 cmdWord;
 		if ( TCL::TCLGPUReadRBWord(cmdWord) )
 		{
@@ -254,6 +263,11 @@ uint32 LatteCP_readU32Deprc()
 		performanceMonitor.gpuTime_idleTime.endMeasuring();
 	}
 	UNREACHABLE;
+}
+
+uint32 LatteCP_readU32Deprc()
+{
+	return LatteCP_readU32DeprcImpl<false>();
 }
 
 template<uint32 readU32()>
@@ -573,6 +587,11 @@ static struct
 	bool pending{false};
 	uint32 physAddr, value, mask, compareOp;
 }s_cpLastWait;
+
+static void LatteCP_ClearLastWaitForSaveState()
+{
+	s_cpLastWait.pending = false;
+}
 
 static void LatteCP_waitForMemory(uint32 physAddr, uint32 fenceValue, uint32 fenceMask, uint32 compareOp)
 {
@@ -1601,7 +1620,7 @@ void LatteCP_ProcessRingbuffer()
 	uint32be tmpBuffer[128];
 	while (true)
 	{
-		uint32 itHeader = LatteCP_readU32Deprc();
+		uint32 itHeader = LatteCP_readU32DeprcImpl<true>();
 		uint32 itHeaderType = (itHeader >> 30) & 3;
 		if (itHeaderType == 3)
 		{

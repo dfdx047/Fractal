@@ -25,4 +25,7 @@ enum class HotkeyAction {
     CYCLE_UPSCALE_FILTER,
     TOGGLE_MOTION,
     CALIBRATE_MOTION,
+    QUICK_SAVE,
+    QUICK_LOAD,
+    SAVE_STATE_MENU,
 }

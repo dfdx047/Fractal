@@ -40,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,11 +98,17 @@ import dev.dfd.fractal.emulation.menu.EmulationMenuActions
 import dev.dfd.fractal.emulation.menu.EmulationMenuContent
 import dev.dfd.fractal.emulation.menu.EmulationPanel
 import dev.dfd.fractal.emulation.menu.EmulationPanels
+import dev.dfd.fractal.emulation.menu.SaveStatesDialog
 import dev.dfd.fractal.emulation.menu.SurfaceRef
 import dev.dfd.fractal.emulation.menu.UpscalingFilterChoices
 import dev.dfd.fractal.emulation.menu.emulationMenuColor
 import dev.dfd.fractal.emulation.menu.scalingFilterName
+import dev.dfd.fractal.nativeinterface.NativeSaveState
 import dev.dfd.fractal.nativeinterface.NativeSettings
+import android.graphics.Bitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @Composable
 fun EmulationScreen(
@@ -127,6 +134,9 @@ fun EmulationScreen(
     var pausedBeforeEditing by remember { mutableStateOf(false) }
     var pausedBeforeGameSettings by remember { mutableStateOf(false) }
     var showEmulatedUSBDevices by remember { mutableStateOf(false) }
+    var showSaveStatesDialog by remember { mutableStateOf(false) }
+    var selectedSaveSlot by remember { mutableIntStateOf(0) }
+    var saveStateBusyMessage by remember { mutableStateOf<String?>(null) }
     val overlayController = remember { InputOverlayController() }
     var overlayDialog by remember { mutableStateOf<OverlayDialogState?>(null) }
     var panel by remember { mutableStateOf<EmulationPanel?>(null) }
@@ -176,6 +186,76 @@ fun EmulationScreen(
                 scope,
                 if (uri != null) tr("Screenshot saved to Pictures/Fractal") else tr("Could not take a screenshot"),
             )
+        }
+    }
+
+    suspend fun captureThumbnailPng(): ByteArray? {
+        val view = mainSurface.view ?: return null
+        val bitmap = captureSurface(view) ?: return null
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val scaled = Bitmap.createScaledBitmap(bitmap, 320, 180, true)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.PNG, 90, out)
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+                out.toByteArray()
+            }.getOrNull()
+        }
+    }
+
+    fun saveStateErrorMessage(code: Int): String = when (code) {
+        NativeSaveState.RESULT_FILE_NOT_FOUND -> tr("Slot is empty")
+        NativeSaveState.RESULT_CORRUPT -> tr("Save state file is corrupted")
+        NativeSaveState.RESULT_TITLE_MISMATCH -> tr("Save state belongs to another game")
+        NativeSaveState.RESULT_RPX_MISMATCH -> tr("Game version mismatch for this save state")
+        else -> tr("Save state failed (code {0})", code)
+    }
+
+    fun performSaveState(slot: Int) {
+        if (saveStateBusyMessage != null) return
+        scope.launch {
+            saveStateBusyMessage = tr("Saving state to Slot {0}…", slot + 1)
+            val thumb = captureThumbnailPng()
+            val code = withContext(Dispatchers.IO) { NativeSaveState.saveState(slot, thumb) }
+            val ms = NativeSaveState.getLastOperationMs()
+            saveStateBusyMessage = null
+            if (code == NativeSaveState.RESULT_OK) {
+                snackbarHostState.showMessage(scope, tr("Saved Slot {0} ({1} ms)", slot + 1, ms))
+            } else {
+                snackbarHostState.showMessage(scope, saveStateErrorMessage(code))
+            }
+        }
+    }
+
+    fun performLoadState(slot: Int) {
+        if (saveStateBusyMessage != null) return
+        scope.launch {
+            saveStateBusyMessage = if (slot == NativeSaveState.UNDO_SLOT) tr("Undoing last load…")
+            else tr("Loading state from Slot {0}…", slot + 1)
+            val code = withContext(Dispatchers.IO) { NativeSaveState.loadState(slot) }
+            val ms = NativeSaveState.getLastOperationMs()
+            saveStateBusyMessage = null
+            if (code == NativeSaveState.RESULT_OK) {
+                showSaveStatesDialog = false
+                if (viewModel.sideMenuState.value.isPaused) viewModel.setPaused(false)
+                closeDrawer()
+                val msg = if (slot == NativeSaveState.UNDO_SLOT) tr("Undo Load complete ({0} ms)", ms)
+                else tr("Loaded Slot {0} ({1} ms)", slot + 1, ms)
+                snackbarHostState.showMessage(scope, msg)
+            } else {
+                snackbarHostState.showMessage(scope, saveStateErrorMessage(code))
+            }
+        }
+    }
+
+    fun performDeleteState(slot: Int) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val tid = runCatching { NativeEmulation.getForegroundTitleId() }.getOrDefault(0L)
+                NativeSaveState.deleteState(tid, slot)
+            }
+            snackbarHostState.showMessage(scope, tr("Deleted Slot {0}", slot + 1))
         }
     }
 
@@ -246,6 +326,13 @@ fun EmulationScreen(
                     scope,
                     tr("Upscale filter: {0}", scalingFilterName(viewModel.displayOptions.value.upscaleFilter)),
                 )
+            }
+
+            HotkeyAction.QUICK_SAVE -> performSaveState(selectedSaveSlot)
+            HotkeyAction.QUICK_LOAD -> performLoadState(selectedSaveSlot)
+            HotkeyAction.SAVE_STATE_MENU -> {
+                closeDrawer()
+                showSaveStatesDialog = true
             }
         }
     }
@@ -387,6 +474,10 @@ fun EmulationScreen(
                 closeDrawer()
             }
             override fun setPaused(paused: Boolean) = viewModel.setPaused(paused)
+            override fun openSaveStates() {
+                closeDrawer()
+                showSaveStatesDialog = true
+            }
             override fun takeScreenshot() = captureScreenshot()
             override fun quit() {
                 showQuitConfirmationDialog = true
@@ -565,6 +656,19 @@ fun EmulationScreen(
     if (showEmulatedUSBDevices) {
         EmulatedUSBDevicesDialog(
             onDismiss = { showEmulatedUSBDevices = false },
+        )
+    }
+
+    if (showSaveStatesDialog) {
+        SaveStatesDialog(
+            selectedSlot = selectedSaveSlot,
+            busyMessage = saveStateBusyMessage,
+            onSelectSlot = { selectedSaveSlot = it },
+            onSave = { performSaveState(it) },
+            onLoad = { performLoadState(it) },
+            onUndoLoad = { performLoadState(NativeSaveState.UNDO_SLOT) },
+            onDelete = { performDeleteState(it) },
+            onDismiss = { showSaveStatesDialog = false },
         )
     }
 

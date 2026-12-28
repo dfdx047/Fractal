@@ -199,3 +199,22 @@ uint64 PPCTimer_getFromRDTSC()
 	sTimerSpinlock.unlock();
 	return _tickSummary;
 }
+
+uint64 PPCTimer_GetTickSummary()
+{
+	sTimerSpinlock.lock();
+	const uint64 tick = _tickSummary;
+	sTimerSpinlock.unlock();
+	return tick;
+}
+
+void PPCTimer_SetTickSummary(uint64 tick)
+{
+	sTimerSpinlock.lock();
+	_mm_mfence();
+	_rdtscLastMeasure = __rdtsc();
+	_rdtscAcc.low = 0;
+	_rdtscAcc.high = 0;
+	_tickSummary = tick;
+	sTimerSpinlock.unlock();
+}

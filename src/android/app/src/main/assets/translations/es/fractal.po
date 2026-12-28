@@ -4061,3 +4061,87 @@ msgstr "Error de instalación: {0}"
 
 msgid "Installation canceled"
 msgstr "Instalación cancelada"
+
+msgid "Save states"
+msgstr "Estados guardados"
+
+msgid "Save or load instant snapshots (5 slots with thumbnail and Undo Load)"
+msgstr "Guarda o carga estados instantáneos (5 ranuras con miniatura y Deshacer)"
+
+msgid "5 instant slots per game with thumbnail and Undo Load"
+msgstr "5 ranuras instantáneas por juego con miniatura y Deshacer"
+
+msgid "Undo last load"
+msgstr "Deshacer última carga"
+
+msgid "Return to the moment right before your last Load State"
+msgstr "Volver al instante justo antes del último Load State"
+
+msgid "Undo Load"
+msgstr "Deshacer"
+
+msgid "Slot {0}"
+msgstr "Ranura {0}"
+
+msgid "Empty slot"
+msgstr "Ranura vacía"
+
+msgid "Empty"
+msgstr "Vacío"
+
+msgid "Load"
+msgstr "Cargar"
+
+msgid "Quick save state"
+msgstr "Guardado rápido"
+
+msgid "Quick load state"
+msgstr "Carga rápida"
+
+msgid "Save states menu"
+msgstr "Menú de estados guardados"
+
+msgid "Q.Save"
+msgstr "Guardar"
+
+msgid "Q.Load"
+msgstr "Cargar"
+
+msgid "States"
+msgstr "Estados"
+
+msgid "Saving state to Slot {0}…"
+msgstr "Guardando estado en Ranura {0}…"
+
+msgid "Loading state from Slot {0}…"
+msgstr "Cargando estado de Ranura {0}…"
+
+msgid "Undoing last load…"
+msgstr "Deshaciendo última carga…"
+
+msgid "Saved Slot {0} ({1} ms)"
+msgstr "Ranura {0} guardada ({1} ms)"
+
+msgid "Loaded Slot {0} ({1} ms)"
+msgstr "Ranura {0} cargada ({1} ms)"
+
+msgid "Undo Load complete ({0} ms)"
+msgstr "Carga deshecha ({0} ms)"
+
+msgid "Deleted Slot {0}"
+msgstr "Ranura {0} eliminada"
+
+msgid "Slot is empty"
+msgstr "La ranura está vacía"
+
+msgid "Save state file is corrupted"
+msgstr "Archivo de estado guardado dañado"
+
+msgid "Save state belongs to another game"
+msgstr "Este estado guardado pertenece a otro juego"
+
+msgid "Game version mismatch for this save state"
+msgstr "Versión del juego incompatible con este estado"
+
+msgid "Save state failed (code {0})"
+msgstr "Error de estado guardado (código {0})"

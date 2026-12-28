@@ -4060,3 +4060,87 @@ msgstr "Falha na instalação: {0}"
 
 msgid "Installation canceled"
 msgstr "Instalação cancelada"
+
+msgid "Save states"
+msgstr "Save states"
+
+msgid "Save or load instant snapshots (5 slots with thumbnail and Undo Load)"
+msgstr "Salve ou carregue estados instantâneos (5 slots com miniatura e Desfazer)"
+
+msgid "5 instant slots per game with thumbnail and Undo Load"
+msgstr "5 slots instantâneos por jogo com miniatura e Desfazer"
+
+msgid "Undo last load"
+msgstr "Desfazer último carregamento"
+
+msgid "Return to the moment right before your last Load State"
+msgstr "Voltar ao instante logo antes do último Load State"
+
+msgid "Undo Load"
+msgstr "Desfazer"
+
+msgid "Slot {0}"
+msgstr "Slot {0}"
+
+msgid "Empty slot"
+msgstr "Slot vazio"
+
+msgid "Empty"
+msgstr "Vazio"
+
+msgid "Load"
+msgstr "Carregar"
+
+msgid "Quick save state"
+msgstr "Save state rápido"
+
+msgid "Quick load state"
+msgstr "Load state rápido"
+
+msgid "Save states menu"
+msgstr "Menu de save states"
+
+msgid "Q.Save"
+msgstr "Salvar"
+
+msgid "Q.Load"
+msgstr "Carregar"
+
+msgid "States"
+msgstr "States"
+
+msgid "Saving state to Slot {0}…"
+msgstr "Salvando estado no Slot {0}…"
+
+msgid "Loading state from Slot {0}…"
+msgstr "Carregando estado do Slot {0}…"
+
+msgid "Undoing last load…"
+msgstr "Desfazendo último carregamento…"
+
+msgid "Saved Slot {0} ({1} ms)"
+msgstr "Slot {0} salvo ({1} ms)"
+
+msgid "Loaded Slot {0} ({1} ms)"
+msgstr "Slot {0} carregado ({1} ms)"
+
+msgid "Undo Load complete ({0} ms)"
+msgstr "Carregamento desfeito ({0} ms)"
+
+msgid "Deleted Slot {0}"
+msgstr "Slot {0} apagado"
+
+msgid "Slot is empty"
+msgstr "O slot está vazio"
+
+msgid "Save state file is corrupted"
+msgstr "Arquivo de save state corrompido"
+
+msgid "Save state belongs to another game"
+msgstr "Este save state pertence a outro jogo"
+
+msgid "Game version mismatch for this save state"
+msgstr "Versão do jogo incompatível com este save state"
+
+msgid "Save state failed (code {0})"
+msgstr "Falha no save state (código {0})"

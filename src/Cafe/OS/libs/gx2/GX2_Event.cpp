@@ -205,6 +205,7 @@ namespace GX2
 	void GX2WaitForVsync()
 	{
 		const auto waitStart = std::chrono::steady_clock::now();
+		coreinit::ScopedSaveStateWaitMode _ssWait(1);
 		__OSLockScheduler();
 		g_vsyncThreadQueue.GetPtr()->queueAndWait(coreinit::OSGetCurrentThread());
 		__OSUnlockScheduler();

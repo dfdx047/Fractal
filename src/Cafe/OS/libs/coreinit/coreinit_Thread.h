@@ -631,6 +631,15 @@ namespace coreinit
 	bool __OSCoreShouldSwitchToThread(OSThread_t* currentThread, OSThread_t* newThread, bool sharedPriorityAndAffinityWorkaround);
 	void __OSQueueThreadDeallocation(OSThread_t* thread);
 
+	// SaveState HLE wait-site metadata RAII tag (0=reenter, 1=returnToLR, 2=cancelWaitAndRestoreSp, 3=resumeWaitCond, 4=resumeFastCond)
+	struct ScopedSaveStateWaitMode
+	{
+		uint8 prevMode;
+		uint32 prevAux;
+		explicit ScopedSaveStateWaitMode(uint8 mode, uint32 aux = 0);
+		~ScopedSaveStateWaitMode();
+	};
+
     bool __OSIsThreadActive(OSThread_t* thread);
 	void __OSDeleteAllActivePPCThreads();
 }

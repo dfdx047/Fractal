@@ -3,6 +3,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Time.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Espresso/Recompiler/PPCRecompiler.h"
 #include "Cafe/OS/RPL/rpl.h"
 
@@ -465,7 +466,9 @@ namespace coreinit
 	{
 		while( true )
 		{
-			OSWaitEvent(g_alarmEvent.GetPtr());
+			__OSLockScheduler();
+			OSWaitEventInternal(g_alarmEvent.GetPtr());
+			__OSUnlockScheduler();
 			uint64 currentTick = OSGetTime();
 			while (true)
 			{
@@ -545,5 +548,39 @@ namespace coreinit
 		OSResumeThread(g_alarmThread.GetPtr());
 		strcpy(_g_alarmThreadName.GetPtr(), "Alarm Thread");
 		coreinit::OSSetThreadName(g_alarmThread.GetPtr(), _g_alarmThreadName.GetPtr());
+	}
+
+	void SaveState_CaptureAlarms(std::vector<SaveStateAlarmMeta>& outAlarms)
+	{
+		cemu_assert_debug(__OSHasSchedulerLock());
+		outAlarms.clear();
+		outAlarms.reserve(g_activeAlarms.size());
+		for (const auto& [alarm, hostAlarm] : g_activeAlarms)
+		{
+			if (!alarm || !hostAlarm)
+				continue;
+			SaveStateAlarmMeta meta{};
+			meta.alarmMptr = memory_getVirtualOffsetFromPointer(alarm);
+			meta.nextTime = hostAlarm->getNextFire();
+			meta.period = _swapEndianU64(alarm->period);
+			outAlarms.push_back(meta);
+		}
+	}
+
+	void SaveState_RestoreAlarms(const std::vector<SaveStateAlarmMeta>& alarms)
+	{
+		cemu_assert_debug(__OSHasSchedulerLock());
+		for (auto& [alarm, hostAlarm] : g_activeAlarms)
+			OSHostAlarmDestroy(hostAlarm);
+		g_activeAlarms.clear();
+		OSHostAlarm::Reset();
+		OSHostAlarm::updateEarliestAlarmAtomic();
+		for (const auto& meta : alarms)
+		{
+			auto* alarm = reinterpret_cast<OSAlarm_t*>(memory_getPointerFromVirtualOffsetAllowNull(meta.alarmMptr));
+			if (!alarm)
+				continue;
+			g_activeAlarms[alarm] = OSHostAlarmCreate(meta.nextTime, meta.period, __OSHostAlarmTriggered, nullptr);
+		}
 	}
 }

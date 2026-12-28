@@ -1,5 +1,6 @@
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/OS/libs/TCL/TCL.h"
+#include "Cafe/SaveState/SaveState.h"
 #include "HW/Latte/Core/LattePM4.h"
 #include "OS/libs/coreinit/coreinit_Time.h"
 #include "Common/CafeStaticVar.h"
@@ -245,5 +246,36 @@ namespace TCL
 	COSModule* GetModule()
 	{
 		return &s_COStclModule;
+	}
+
+	void SaveState_CaptureState(uint64& outRetireMarker, std::vector<uint32>& outPendingRingWords)
+	{
+		outRetireMarker = s_currentRetireMarker;
+		outPendingRingWords.clear();
+		uint32 r = tclRingBufferA_readIndex.load(std::memory_order_acquire);
+		const uint32 w = tclRingBufferA_writeIndex.load(std::memory_order_acquire);
+		while (r != w)
+		{
+			outPendingRingWords.push_back(tclRingBufferA[r].load(std::memory_order_relaxed));
+			r = (r + 1) & (TCL_RING_BUFFER_SIZE - 1);
+		}
+	}
+
+	void SaveState_RestoreState(uint64 retireMarker, const std::vector<uint32>& pendingRingWords)
+	{
+		s_submitLock.clear(std::memory_order_release);
+		s_currentRetireMarker = retireMarker;
+		tclRingBufferA_readIndex.store(0, std::memory_order_relaxed);
+		uint32 w = 0;
+		for (uint32 word : pendingRingWords)
+		{
+			if (w + 1 >= TCL_RING_BUFFER_SIZE)
+				break;
+			tclRingBufferA[w].store(word, std::memory_order_relaxed);
+			++w;
+		}
+		tclRingBufferA_writeIndex.store(w, std::memory_order_release);
+		if (w > 0)
+			TCLGPUWake();
 	}
 }

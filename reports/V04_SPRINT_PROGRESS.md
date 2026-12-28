@@ -42,7 +42,12 @@
   - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720):** *Darksiders II* com ZeroFG v1.3.0 `compat` (2× frames gerados) + DRS 100% → 50% (9 RTs incluindo G-buffer e blitScaledSlice), cena 3D completa + partículas + HUD 2D intactos.
   - **Xiaomi Mi A3 (SD665 / Adreno 610, Vulkan 1.1):** SM3DW com **ZeroFG v1.3 Lite (fallback gráfico Vulkan 1.1)** a 1560×720 (44.0 FPS apresentados, `lite true`) + DRS 100% → 50% (17 RTs), cena 3D limpa sem crash.
 - [x] **Fase 3** — Extrator `.wua` (`tools/wua_dlc_tool.cpp` + `tools/extract_wua_dlc_update.py`) + Instalador externo de Updates e DLCs (`ExternalTitleInstaller.kt` + JNI NUS + UI PT-BR/ES + badges Carrossel/Lista) + prova real Antes × Depois em jogo (*NSMBU* `v0` → `v64` + *New Super Luigi U* desbloqueado em tela; *MK8* `v1` → `v64` + DLC `v80` 1.71 GB em 4 s canonicamente em `0005000e`/`0005000c` + guarda de TitleId cruzado comprovada). Ver `reports/DLC_UPDATE_INSTALLER_VALIDATION.md`.
-- [ ] **Fase 4** — Save State estilo PPSSPP (slots visuais + quick save/load + validação)
+- [x] **Fase 4** — Save State estilo PPSSPP (`.fsst` v1 com `mincore()` páginas esparsas + `zstd` + CRC32 + `Undo Load` automático + `LockedCache`/GX2/TCL/Alarms/PPCTimer + top-level `LatteCP_ProcessRingbuffer` sync + UI visual de 5 slots com miniaturas 16:9 + hotkeys `QUICK_SAVE`/`QUICK_LOAD`/`SAVE_STATE_MENU` + PT-BR/ES)
+  - **POCO X6 Pro (Mali-G615 MC6) — *Super Mario 3D World*:** Save Slot 1 (204.2 MB, 2.710 ms) → entrou na fase 1-1 → Load Slot 1 (4.991 ms, World 1 a 60 FPS) → **Undo Load** (1.507 ms, retornou à fase 1-1) → **Cold Restart (`am force-stop`)** → Load Slot 1 (4.504 ms, restaura World 1 a 60 FPS).
+  - **Retroid Pocket 5 (SD865 / Adreno 650 Turnip) — *Super Mario 3D World*:** Save Slot 1 (203.5 MB) → **Cold Restart** → Load Slot 1 (4.151 ms, zero crash).
+  - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720) — *Darksiders II*:** Save Slot 1 no desfiladeiro nevado 3D (180.5 MB, 2.784 ms) → **Cold Restart** (logo THQ) → Load Slot 1 (restaurou cena 3D completa + partículas + minimapa sem crash; UI de 5 slots 100% legível em 720×720).
+  - **Anbernic RG Cube (Mali-G57 `r40p0`, 720×720) — *Injustice: Gods Among Us* (UE3):** Save Slot 1 (84.2 MB, 60 FPS) → **Cold Restart** (créditos WB) → Load Slot 1 (pulou direto de volta a 60 FPS sem crash).
+  - **`tools/regression_guard.sh`:** VERDE (61 unit tests, 0 novas violações ArchUnit, 8/8 NEON tests OK).
 - [ ] **Fase 5** — Proteções de controles Wii U, Segunda Tela, PiP, Giroscópio & Áudio do GamePad
 - [ ] **Fase 6** — 20 Issues (`#28`–`#49`), Bateria Ubisoft & Zelda & Pipeline de Shaders
 - [ ] **Fase 7** — Novos motores baixados, auditoria Zero-Trust final, APK Release & relatórios finais
