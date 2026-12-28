@@ -2935,15 +2935,36 @@ void VulkanRenderer::PipelineCacheSaveThread(size_t cache_size, fs::path filenam
 
 			if (res == VK_SUCCESS)
 			{
-
-				auto file = std::ofstream(filename, std::ios::out | std::ios::binary);
+				// Write atomically (.tmp -> rename) so a crash/kill mid-write can never leave a truncated blob
+				// that causes Mali libGLES_mali.so to SIGSEGV in vkCreatePipelineCache on next boot (Issue #34).
+				const fs::path tmpFilename = filename.string() + ".tmp";
+				auto file = std::ofstream(tmpFilename, std::ios::out | std::ios::binary | std::ios::trunc);
 				if (file.is_open())
 				{
 					file.write((char*)cacheData.data(), cacheData.size());
+					file.flush();
+					const bool ok = file.good();
 					file.close();
-
-					cache_size = size;
-					cemuLog_logDebug(LogType::Force, "pipeline cache saved");
+					std::error_code ec;
+					if (ok)
+					{
+						fs::rename(tmpFilename, filename, ec);
+						if (!ec)
+						{
+							cache_size = size;
+							cemuLog_logDebug(LogType::Force, "pipeline cache saved");
+						}
+						else
+						{
+							fs::remove(tmpFilename, ec);
+							cemuLog_log(LogType::Force, "can't rename pipeline cache to final path: {}", ec.message());
+						}
+					}
+					else
+					{
+						fs::remove(tmpFilename, ec);
+						cemuLog_log(LogType::Force, "can't write pipeline cache to disk");
+					}
 				}
 				else
 				{
@@ -2970,7 +2991,8 @@ static bool PipelineCacheMatchesDevice(const std::vector<uint8_t>& data, const V
 		return false;
 	uint32 header[4];
 	memcpy(header, data.data(), sizeof(header));
-	return header[0] >= 32 && header[1] == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && header[2] == props.vendorID && header[3] == props.deviceID &&
+	return header[0] >= 32 && header[0] <= data.size() && header[1] == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+		header[2] == props.vendorID && header[3] == props.deviceID &&
 		memcmp(data.data() + 16, props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
 }
 
@@ -3000,8 +3022,24 @@ void VulkanRenderer::CreatePipelineCache()
 	const auto baseDir = ActiveSettings::GetCachePath("shaderCache/driver/vk");
 	const auto titleFile = fmt::format("{:016x}.bin", CafeSystem::GetForegroundTitleId());
 	const auto filename = baseDir / driverKey / titleFile;
+	const fs::path sentinelPath = filename.string() + ".loading";
 
-	std::vector<uint8_t> cacheData = ReadWholeFile(filename);
+	std::vector<uint8_t> cacheData;
+	{
+		std::error_code ec;
+		if (fs::exists(sentinelPath, ec))
+		{
+			// Previous run crashed inside vkCreatePipelineCache (e.g. Mali libGLES_mali.so on a corrupt blob):
+			// discard the poisoned driver cache automatically so the game boots cleanly (Issue #34).
+			cemuLog_log(LogType::Force, "Vulkan: previous driver pipeline cache load crashed, discarding poisoned cache {}", _pathToUtf8(filename));
+			fs::remove(filename, ec);
+			fs::remove(sentinelPath, ec);
+		}
+		else
+		{
+			cacheData = ReadWholeFile(filename);
+		}
+	}
 	if (cacheData.empty())
 	{
 		// cache from before the per-driver folders: adopt it only if this driver wrote it
@@ -3023,11 +3061,23 @@ void VulkanRenderer::CreatePipelineCache()
 	}
 	cemuLog_log(LogType::Force, "Vulkan: driver pipeline cache {} ({} KB)", driverKey, cacheData.size() / 1024);
 
+	if (!cacheData.empty())
+	{
+		std::error_code ec;
+		fs::create_directories(filename.parent_path(), ec);
+		std::ofstream s(sentinelPath, std::ios::out | std::ios::binary | std::ios::trunc);
+		s.put('1');
+	}
 	VkPipelineCacheCreateInfo createInfo{};
 	createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 	createInfo.initialDataSize = cacheData.size();
 	createInfo.pInitialData = cacheData.data();
 	VkResult result = vkCreatePipelineCache(m_logicalDevice, &createInfo, nullptr, &m_pipeline_cache);
+	if (!cacheData.empty())
+	{
+		std::error_code ec;
+		fs::remove(sentinelPath, ec);
+	}
 	if (result != VK_SUCCESS)
 	{
 		cemuLog_log(LogType::Force, "Failed to open Vulkan pipeline cache: {}", result);
@@ -3836,10 +3886,40 @@ bool VulkanRenderer::AcquireNextSwapchainImage(bool mainWindow)
 	return true;
 }
 
+void VulkanRenderer::SuspendFrameGenForStateOp()
+{
+	if (m_frameGen)
+		m_frameGen->SuspendAndDrain();
+	else
+	{
+		SubmitCommandBuffer();
+		WaitDeviceIdle();
+		ProcessFinishedCommandBuffers();
+		ProcessDestructionQueue();
+	}
+}
+
+void VulkanRenderer::ResumeFrameGenAfterStateOp()
+{
+	if (m_frameGen)
+		m_frameGen->ResetHistoryAndResume();
+}
+
+void VulkanRenderer::NotifyPauseStateChanged(bool paused)
+{
+	if (m_frameGen)
+		m_frameGen->NotifyPauseStateChanged(paused);
+}
+
 void VulkanRenderer::RecreateSwapchain(bool mainWindow, bool skipCreate)
 {
-	SubmitCommandBuffer();
-	WaitDeviceIdle();
+	if (mainWindow && m_frameGen)
+		m_frameGen->SuspendAndDrain();
+	else
+	{
+		SubmitCommandBuffer();
+		WaitDeviceIdle();
+	}
 	// Issue #35: drain & release ZeroFG/FrameGen swapchain history cleanly across suspend/wake & surface recreation
 	if (mainWindow && m_frameGen && m_frameGen->HasResources())
 		m_frameGen->Release();
@@ -3865,7 +3945,11 @@ void VulkanRenderer::RecreateSwapchain(bool mainWindow, bool skipCreate)
 	}
 
 	if (mainWindow)
+	{
 		ImguiInit();
+		if (m_frameGen)
+			m_frameGen->ResetHistoryAndResume();
+	}
 }
 
 bool VulkanRenderer::UpdateSwapchainProperties(bool mainWindow)

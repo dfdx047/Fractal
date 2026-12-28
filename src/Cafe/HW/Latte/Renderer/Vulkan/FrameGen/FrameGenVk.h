@@ -73,6 +73,9 @@ public:
 	void PresentReal(VkCommandBuffer cmd, VkImage swapchainImage, VkExtent2D swapchainExtent);
 
 	void Release();
+	void SuspendAndDrain();
+	void ResetHistoryAndResume();
+	void NotifyPauseStateChanged(bool paused);
 	bool HasResources() const { return m_chain || m_allocator || m_zfgAllocated; }
 
 	static FrameGenRuntimeStatus GetRuntimeStatus();
@@ -91,8 +94,8 @@ private:
 		VkExtent2D extent{};
 	};
 
-	static constexpr uint32 kZfgHistCount = 3;
-	static constexpr uint32 kZfgOutCount = 4;
+	static constexpr uint32 kZfgHistCount = 4;
+	static constexpr uint32 kZfgOutCount = 6;
 
 	bool CreateZfgTarget(ZfgTarget& t, VkExtent2D extent, VkImageUsageFlags usage);
 	void DestroyZfgTarget(ZfgTarget& t);
@@ -138,12 +141,16 @@ private:
 	VkExtent2D m_zfgWorkExtent{};
 	std::array<ZfgTarget, kZfgHistCount> m_zfgHist{};
 	std::array<ZfgTarget, kZfgOutCount> m_zfgOut{};
+	std::array<uint64, kZfgOutCount> m_zfgOutCmdIds{};
 	uint32 m_zfgHistIndex{0};
 	uint32 m_zfgPrevHistIndex{0};
 	uint32 m_zfgCurHistIndex{0};
 	uint32 m_zfgOutIndex{0};
 	uint64 m_zfgSequence{0};
 	bool m_zfgHasHistory{false};
+	bool m_zfgForceCut{true};
+	bool m_zfgNextPairIsCut{true};
+	std::atomic<bool> m_suspended{false};
 
 	// Vulkan 1.1 ZeroFG Lite fullscreen-triangle graphics fallback pipeline (100% compatible with Adreno 610 / older Vulkan 1.1 GPUs)
 	VkSampler m_zfgLiteSampler{VK_NULL_HANDLE};

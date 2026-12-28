@@ -70,7 +70,7 @@ namespace
 	std::atomic<bool> s_hasPending{false};
 	std::atomic<uint64> s_lastDurationMs{0};
 
-	uint32 ComputeCrc32(const uint8* data, size_t len)
+	uint32 UpdateCrc32(uint32 crc, const uint8* data, size_t len)
 	{
 		static uint32 table[256];
 		static std::once_flag once;
@@ -83,11 +83,17 @@ namespace
 				table[i] = c;
 			}
 		});
-		uint32 crc = 0xFFFFFFFFu;
 		for (size_t i = 0; i < len; ++i)
 			crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
-		return crc ^ 0xFFFFFFFFu;
+		return crc;
 	}
+
+	uint32 ComputeCrc32(const uint8* data, size_t len)
+	{
+		return UpdateCrc32(0xFFFFFFFFu, data, len) ^ 0xFFFFFFFFu;
+	}
+
+	constexpr size_t kStreamChunkBytes = 4 * 1024 * 1024; // 4 MB streaming chunks (safe on 4 GB RAM devices like Mi A3)
 
 	fs::path GetTitleStateDir(TitleId titleId)
 	{
@@ -311,15 +317,26 @@ namespace
 		return true;
 	}
 
-	// Capture only resident non-zero 4 KB pages across all mapped writable MMURanges into compact runs:
-	// [uint32 runCount] followed by runCount * ([uint32 guestAddr][uint32 pageCount][uint8 data[pageCount*4096]]).
-	void CaptureGuestMemorySparse(ByteWriter& out)
+	// Stream sparse non-zero 4 KB pages directly through ZSTD_CCtx into ofs in 4 MB chunks.
+	// Peak extra RAM is < 10 MB (safe on 4 GB devices like Xiaomi Mi A3 without triggering Android lmkd).
+	// Wire format is 100% identical to FSST v1: [uint32 totalRuns] followed by runs of [uint32 addr][uint32 pages][bytes].
+	struct SparseRunDesc
 	{
-		const auto ranges = memory_getMMURanges();
-		const size_t runCountPos = out.buf.size();
-		uint32 totalRuns = 0;
-		out.WritePod(totalRuns);
+		uint32 guestAddr;
+		uint32 pageCount;
+		const uint8* hostPtr;
+	};
 
+	bool StreamCaptureGuestMemoryToZstd(std::ofstream& ofs, uint64& outCompressedSize, uint64& outUncompressedSize, uint32& outCompressedCrc32)
+	{
+		outCompressedSize = 0;
+		outUncompressedSize = 0;
+		outCompressedCrc32 = 0;
+
+		std::vector<SparseRunDesc> runs;
+		runs.reserve(4096);
+
+		const auto ranges = memory_getMMURanges();
 		std::vector<unsigned char> residency;
 		for (MMURange* r : ranges)
 		{
@@ -341,7 +358,6 @@ namespace
 			uint32 p = 0;
 			while (p < numPages)
 			{
-				// Skip non-resident or all-zero pages without faulting untouched zero pages
 				while (p < numPages)
 				{
 					if (hasMincore && (residency[p] & 1u) == 0)
@@ -370,24 +386,86 @@ namespace
 					++p;
 				}
 				const uint32 runPages = p - runStart;
-				const uint32 runAddr = baseAddr + runStart * kPageSize;
-				out.WritePod(runAddr);
-				out.WritePod(runPages);
-				out.WriteBytes(basePtr + static_cast<size_t>(runStart) * kPageSize, static_cast<size_t>(runPages) * kPageSize);
-				++totalRuns;
+				runs.push_back({baseAddr + runStart * kPageSize, runPages, basePtr + static_cast<size_t>(runStart) * kPageSize});
 			}
 		}
-		std::memcpy(out.buf.data() + runCountPos, &totalRuns, sizeof(uint32));
+
+		ZSTD_CCtx* cctx = ZSTD_createCCtx();
+		if (!cctx)
+			return false;
+		ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, 1);
+
+		std::vector<uint8> outBuf(kStreamChunkBytes);
+		uint32 crcState = 0xFFFFFFFFu;
+		bool ok = true;
+
+		auto feedBytes = [&](const void* src, size_t len, ZSTD_EndDirective mode) -> bool {
+			ZSTD_inBuffer input{src, len, 0};
+			while (true)
+			{
+				ZSTD_outBuffer output{outBuf.data(), outBuf.size(), 0};
+				const size_t ret = ZSTD_compressStream2(cctx, &output, &input, mode);
+				if (ZSTD_isError(ret))
+				{
+					cemuLog_log(LogType::Force, "SaveState: zstd stream compress failed: {}", ZSTD_getErrorName(ret));
+					return false;
+				}
+				if (output.pos > 0)
+				{
+					ofs.write(reinterpret_cast<const char*>(outBuf.data()), static_cast<std::streamsize>(output.pos));
+					if (!ofs.good())
+						return false;
+					crcState = UpdateCrc32(crcState, outBuf.data(), output.pos);
+					outCompressedSize += output.pos;
+				}
+				if (mode == ZSTD_e_continue)
+				{
+					if (input.pos >= input.size)
+						break;
+				}
+				else
+				{
+					if (ret == 0)
+						break;
+				}
+			}
+			outUncompressedSize += len;
+			return true;
+		};
+
+		const uint32 totalRuns = static_cast<uint32>(runs.size());
+		ok = feedBytes(&totalRuns, sizeof(totalRuns), ZSTD_e_continue);
+		for (size_t i = 0; ok && i < runs.size(); ++i)
+		{
+			const uint32 runHdr[2] = {runs[i].guestAddr, runs[i].pageCount};
+			ok = feedBytes(runHdr, sizeof(runHdr), ZSTD_e_continue);
+			if (!ok)
+				break;
+			const size_t totalRunBytes = static_cast<size_t>(runs[i].pageCount) * kPageSize;
+			size_t off = 0;
+			while (ok && off < totalRunBytes)
+			{
+				const size_t chunk = std::min(totalRunBytes - off, kStreamChunkBytes);
+				ok = feedBytes(runs[i].hostPtr + off, chunk, ZSTD_e_continue);
+				off += chunk;
+			}
+		}
+		if (ok)
+			ok = feedBytes(nullptr, 0, ZSTD_e_end);
+
+		ZSTD_freeCCtx(cctx);
+		outCompressedCrc32 = crcState ^ 0xFFFFFFFFu;
+		return ok;
 	}
 
-	bool RestoreGuestMemorySparse(const std::vector<uint8>& raw)
+	// Stream-decompress FSST v1 sparse memory straight from ifs into guest MMU ranges using 4 MB buffers (< 10 MB RAM).
+	bool StreamRestoreGuestMemoryFromZstd(std::ifstream& ifs, uint64 compressedSize, uint64 expectedUncompressedSize)
 	{
-		ByteReader in{raw.data(), raw.size(), 0};
-		uint32 totalRuns = 0;
-		if (!in.ReadPod(totalRuns))
+		ZSTD_DCtx* dctx = ZSTD_createDCtx();
+		if (!dctx)
 			return false;
 
-		// First lazily zero all included writable ranges without faulting untouched pages
+		// Lazily zero all included writable ranges without faulting untouched pages
 		const auto ranges = memory_getMMURanges();
 		for (MMURange* r : ranges)
 		{
@@ -396,25 +474,90 @@ namespace
 			memory_setLazy(r->getPtr(), 0, r->getSize());
 		}
 
-		// Write restored non-zero page runs
-		for (uint32 i = 0; i < totalRuns; ++i)
+		std::vector<uint8> inBuf(kStreamChunkBytes);
+		std::vector<uint8> outBuf(kStreamChunkBytes);
+		uint64 compressedRemaining = compressedSize;
+		uint64 totalDecompressed = 0;
+		ZSTD_inBuffer zIn{inBuf.data(), 0, 0};
+		size_t outPos = 0;
+		size_t outLen = 0;
+		bool zstdDone = false;
+
+		auto readDecompressed = [&](uint8* dst, size_t need) -> bool {
+			while (need > 0)
+			{
+				if (outPos < outLen)
+				{
+					const size_t avail = std::min(need, outLen - outPos);
+					std::memcpy(dst, outBuf.data() + outPos, avail);
+					dst += avail;
+					outPos += avail;
+					need -= avail;
+					continue;
+				}
+				if (zstdDone)
+					return false;
+				if (zIn.pos >= zIn.size)
+				{
+					if (compressedRemaining == 0)
+						return false;
+					const size_t toRead = static_cast<size_t>(std::min<uint64>(compressedRemaining, inBuf.size()));
+					ifs.read(reinterpret_cast<char*>(inBuf.data()), static_cast<std::streamsize>(toRead));
+					if (!ifs.good())
+						return false;
+					compressedRemaining -= toRead;
+					zIn = {inBuf.data(), toRead, 0};
+				}
+				ZSTD_outBuffer zOut{outBuf.data(), outBuf.size(), 0};
+				const size_t ret = ZSTD_decompressStream(dctx, &zOut, &zIn);
+				if (ZSTD_isError(ret))
+				{
+					cemuLog_log(LogType::Force, "SaveState: zstd stream decompress failed: {}", ZSTD_getErrorName(ret));
+					return false;
+				}
+				outPos = 0;
+				outLen = zOut.pos;
+				totalDecompressed += zOut.pos;
+				if (ret == 0)
+					zstdDone = true;
+			}
+			return true;
+		};
+
+		bool ok = true;
+		uint32 totalRuns = 0;
+		if (!readDecompressed(reinterpret_cast<uint8*>(&totalRuns), sizeof(totalRuns)))
+			ok = false;
+
+		for (uint32 i = 0; ok && i < totalRuns; ++i)
 		{
-			uint32 runAddr = 0;
-			uint32 runPages = 0;
-			if (!in.ReadPod(runAddr) || !in.ReadPod(runPages))
-				return false;
+			uint32 runHdr[2]{};
+			if (!readDecompressed(reinterpret_cast<uint8*>(runHdr), sizeof(runHdr)))
+			{
+				ok = false;
+				break;
+			}
+			const uint32 runAddr = runHdr[0];
+			const uint32 runPages = runHdr[1];
 			const size_t byteLen = static_cast<size_t>(runPages) * kPageSize;
 			MMURange* r = memory_getMMURangeByAddress(runAddr);
 			if (!r || !r->isMapped() || (static_cast<uint64>(runAddr) + byteLen) > r->getEnd())
-				return false;
+			{
+				ok = false;
+				break;
+			}
 			uint8* dst = memory_getPointerFromVirtualOffset(runAddr);
-			if (!in.ReadBytes(dst, byteLen))
-				return false;
-			// If writable code-cave memory was modified, invalidate recompiler blocks in that range
+			if (!readDecompressed(dst, byteLen))
+			{
+				ok = false;
+				break;
+			}
 			if (r->areaId == MMU_MEM_AREA_ID::CODE_LOW0 || r->areaId == MMU_MEM_AREA_ID::CODE_CAVE)
 				PPCRecompiler_invalidateRange(runAddr, runAddr + static_cast<uint32>(byteLen));
 		}
-		return true;
+
+		ZSTD_freeDCtx(dctx);
+		return ok && totalDecompressed == expectedUncompressedSize;
 	}
 
 	Result ExecuteSaveLocked(int slot, const std::vector<uint8>& thumbPng, bool notifyUser)
@@ -428,9 +571,14 @@ namespace
 		const TitleId titleId = CafeSystem::GetForegroundTitleId();
 		const uint32 rpxHash = CafeSystem::GetRPXHashUpdated();
 
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->SuspendFrameGenForStateOp();
+
 		if (!coreinit::SaveState_FreezeCores(1500))
 		{
 			cemuLog_log(LogType::Force, "SaveState: timed out waiting for PPC cores to freeze");
+			if (auto* vkr = VulkanRenderer::GetInstance())
+				vkr->ResumeFrameGenAfterStateOp();
 			return Result::FreezeTimeout;
 		}
 
@@ -447,25 +595,13 @@ namespace
 		ByteWriter stateBlob;
 		SerializeStateBlob(stateBlob);
 
-		ByteWriter memRaw;
-		memRaw.buf.reserve(32 * 1024 * 1024);
-		CaptureGuestMemorySparse(memRaw);
-
 		if (wasPaused)
 			coreinit::SaveState_AdjustMenuPauseSuspend(+1);
 
-		// Unfreeze cores immediately BEFORE zstd compression + disk I/O so gameplay pause is minimal!
-		coreinit::SaveState_ThawCores();
-
-		const size_t bound = ZSTD_compressBound(memRaw.buf.size());
-		std::vector<uint8> compressed(bound);
-		const size_t compSize = ZSTD_compress(compressed.data(), compressed.size(), memRaw.buf.data(), memRaw.buf.size(), 1);
-		if (ZSTD_isError(compSize))
-		{
-			cemuLog_log(LogType::Force, "SaveState: zstd compress failed: {}", ZSTD_getErrorName(compSize));
-			return Result::CompressionFailed;
-		}
-		compressed.resize(compSize);
+		const fs::path finalPath = GetSlotPath(titleId, slot);
+		const fs::path tmpPath = finalPath.string() + ".tmp";
+		std::error_code ec;
+		fs::create_directories(finalPath.parent_path(), ec);
 
 		FsstHeader hdr{};
 		hdr.titleId = static_cast<uint64>(titleId);
@@ -473,31 +609,40 @@ namespace
 		hdr.timestampUnix = static_cast<uint64>(std::time(nullptr));
 		hdr.thumbSize = static_cast<uint32>(thumbPng.size());
 		hdr.stateBlobSize = static_cast<uint32>(stateBlob.buf.size());
-		hdr.memCompressedSize = compSize;
-		hdr.memUncompressedSize = memRaw.buf.size();
-		hdr.memCrc32 = ComputeCrc32(compressed.data(), compressed.size());
 		hdr.stateCrc32 = ComputeCrc32(stateBlob.buf.data(), stateBlob.buf.size());
 
-		const fs::path finalPath = GetSlotPath(titleId, slot);
-		const fs::path tmpPath = finalPath.string() + ".tmp";
-		std::error_code ec;
-		fs::create_directories(finalPath.parent_path(), ec);
+		bool streamOk = false;
 		{
 			std::ofstream ofs(tmpPath, std::ios::binary | std::ios::trunc);
-			if (!ofs)
-				return Result::IoError;
-			ofs.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
-			if (!thumbPng.empty())
-				ofs.write(reinterpret_cast<const char*>(thumbPng.data()), static_cast<std::streamsize>(thumbPng.size()));
-			ofs.write(reinterpret_cast<const char*>(stateBlob.buf.data()), static_cast<std::streamsize>(stateBlob.buf.size()));
-			ofs.write(reinterpret_cast<const char*>(compressed.data()), static_cast<std::streamsize>(compressed.size()));
-			ofs.flush();
-			if (!ofs.good())
+			if (ofs)
 			{
-				ofs.close();
-				fs::remove(tmpPath, ec);
-				return Result::IoError;
+				// Write placeholder header, thumbnail, stateBlob, then stream-compress guest RAM in 4 MB chunks
+				ofs.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
+				if (!thumbPng.empty())
+					ofs.write(reinterpret_cast<const char*>(thumbPng.data()), static_cast<std::streamsize>(thumbPng.size()));
+				ofs.write(reinterpret_cast<const char*>(stateBlob.buf.data()), static_cast<std::streamsize>(stateBlob.buf.size()));
+				if (ofs.good())
+				{
+					streamOk = StreamCaptureGuestMemoryToZstd(ofs, hdr.memCompressedSize, hdr.memUncompressedSize, hdr.memCrc32);
+					if (streamOk)
+					{
+						ofs.seekp(0, std::ios::beg);
+						ofs.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
+						ofs.flush();
+						streamOk = ofs.good();
+					}
+				}
 			}
+		}
+
+		coreinit::SaveState_ThawCores();
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->ResumeFrameGenAfterStateOp();
+
+		if (!streamOk)
+		{
+			fs::remove(tmpPath, ec);
+			return Result::IoError;
 		}
 		fs::rename(tmpPath, finalPath, ec);
 		if (ec)
@@ -509,8 +654,8 @@ namespace
 		const uint64 elapsedMs = static_cast<uint64>(
 			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
 		s_lastDurationMs.store(elapsedMs, std::memory_order_relaxed);
-		cemuLog_log(LogType::Force, "SaveState: saved slot {} ({:.1f} MB raw -> {:.1f} MB zstd) in {} ms",
-			slot, memRaw.buf.size() / (1024.0 * 1024.0), compSize / (1024.0 * 1024.0), elapsedMs);
+		cemuLog_log(LogType::Force, "SaveState: saved slot {} ({:.1f} MB raw -> {:.1f} MB zstd, 4MB stream) in {} ms",
+			slot, hdr.memUncompressedSize / (1024.0 * 1024.0), hdr.memCompressedSize / (1024.0 * 1024.0), elapsedMs);
 		if (notifyUser && slot >= 0)
 			LatteOverlay_pushNotification(fmt::format("State saved to Slot {}", slot + 1), 2500);
 		return Result::Ok;
@@ -548,23 +693,30 @@ namespace
 		std::vector<uint8> stateBlob(hdr.stateBlobSize);
 		if (hdr.stateBlobSize > 0)
 			ifs.read(reinterpret_cast<char*>(stateBlob.data()), static_cast<std::streamsize>(hdr.stateBlobSize));
-		std::vector<uint8> compressed(hdr.memCompressedSize);
-		if (hdr.memCompressedSize > 0)
-			ifs.read(reinterpret_cast<char*>(compressed.data()), static_cast<std::streamsize>(hdr.memCompressedSize));
-		if (!ifs.good())
-			return Result::IoError;
-
-		if (ComputeCrc32(stateBlob.data(), stateBlob.size()) != hdr.stateCrc32 ||
-			ComputeCrc32(compressed.data(), compressed.size()) != hdr.memCrc32)
+		if (!ifs.good() || ComputeCrc32(stateBlob.data(), stateBlob.size()) != hdr.stateCrc32)
 			return Result::CorruptHeader;
 
-		// Decompress BEFORE freezing cores so freeze duration stays tiny
-		std::vector<uint8> memRaw(hdr.memUncompressedSize);
-		const size_t decomp = ZSTD_decompress(memRaw.data(), memRaw.size(), compressed.data(), compressed.size());
-		if (ZSTD_isError(decomp) || decomp != hdr.memUncompressedSize)
-			return Result::CompressionFailed;
+		// Stream-verify compressed payload CRC32 in 4 MB chunks (no huge allocation!)
+		const std::streampos memStreamPos = ifs.tellg();
+		{
+			std::vector<uint8> verifyBuf(kStreamChunkBytes);
+			uint64 rem = hdr.memCompressedSize;
+			uint32 crcState = 0xFFFFFFFFu;
+			while (rem > 0)
+			{
+				const size_t toRead = static_cast<size_t>(std::min<uint64>(rem, verifyBuf.size()));
+				ifs.read(reinterpret_cast<char*>(verifyBuf.data()), static_cast<std::streamsize>(toRead));
+				if (!ifs.good())
+					return Result::IoError;
+				crcState = UpdateCrc32(crcState, verifyBuf.data(), toRead);
+				rem -= toRead;
+			}
+			if ((crcState ^ 0xFFFFFFFFu) != hdr.memCrc32)
+				return Result::CorruptHeader;
+		}
+		ifs.seekg(memStreamPos, std::ios::beg);
 
-		// Create automatic Undo Load snapshot before overwriting live state (unless loading undo itself)
+		// Create automatic Undo Load snapshot before overwriting live state (uses < 10 MB streaming RAM)
 		if (slot != kUndoSlot)
 		{
 			const Result undoRes = ExecuteSaveLocked(kUndoSlot, {}, false);
@@ -572,9 +724,14 @@ namespace
 				cemuLog_log(LogType::Force, "SaveState: warning: Undo snapshot failed ({})", static_cast<int>(undoRes));
 		}
 
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->SuspendFrameGenForStateOp();
+
 		if (!coreinit::SaveState_FreezeCores(1500))
 		{
 			cemuLog_log(LogType::Force, "SaveState: timed out waiting for PPC cores to freeze for load");
+			if (auto* vkr = VulkanRenderer::GetInstance())
+				vkr->ResumeFrameGenAfterStateOp();
 			return Result::FreezeTimeout;
 		}
 
@@ -597,7 +754,7 @@ namespace
 			vkr->ProcessDestructionQueue();
 		}
 
-		const bool memOk = RestoreGuestMemorySparse(memRaw);
+		const bool memOk = StreamRestoreGuestMemoryFromZstd(ifs, hdr.memCompressedSize, hdr.memUncompressedSize);
 		const bool stateOk = memOk && DeserializeStateBlob(stateBlob);
 		if (stateOk)
 			snd_core::SaveState_OnPostLoad();
@@ -605,6 +762,8 @@ namespace
 			coreinit::SaveState_AdjustMenuPauseSuspend(+1);
 
 		coreinit::SaveState_ThawCores();
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->ResumeFrameGenAfterStateOp();
 
 		if (!stateOk)
 			return Result::CorruptHeader;
@@ -612,7 +771,7 @@ namespace
 		const uint64 elapsedMs = static_cast<uint64>(
 			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
 		s_lastDurationMs.store(elapsedMs, std::memory_order_relaxed);
-		cemuLog_log(LogType::Force, "SaveState: loaded slot {} ({:.1f} MB zstd) in {} ms",
+		cemuLog_log(LogType::Force, "SaveState: loaded slot {} ({:.1f} MB zstd, 4MB stream) in {} ms",
 			slot, hdr.memCompressedSize / (1024.0 * 1024.0), elapsedMs);
 		if (slot == kUndoSlot)
 			LatteOverlay_pushNotification("Undo Load complete", 2500);

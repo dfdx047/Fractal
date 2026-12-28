@@ -240,8 +240,16 @@ bool SwapchainInfoVk::IsValid() const
 
 void SwapchainInfoVk::WaitAvailableFence()
 {
-	if(m_awaitableFence != VK_NULL_HANDLE)
-		vkWaitForFences(m_logicalDevice, 1, &m_awaitableFence, VK_TRUE, UINT64_MAX);
+	if (m_awaitableFence != VK_NULL_HANDLE)
+	{
+		constexpr uint64 kFenceTimeoutNs = 2'000'000'000ULL; // 2s finite guard against surface pause/resume deadlock
+		const VkResult res = vkWaitForFences(m_logicalDevice, 1, &m_awaitableFence, VK_TRUE, kFenceTimeoutNs);
+		if (res == VK_TIMEOUT)
+		{
+			cemuLog_log(LogType::Force, "Vulkan: swapchain image-available fence timed out after 2 s, scheduling swapchain recreate");
+			m_shouldRecreate = true;
+		}
+	}
 	m_awaitableFence = VK_NULL_HANDLE;
 }
 

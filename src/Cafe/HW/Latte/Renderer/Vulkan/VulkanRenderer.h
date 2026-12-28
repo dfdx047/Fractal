@@ -397,6 +397,9 @@ public:
 	void GetTextureFormatInfoVK(Latte::E_GX2SURFFMT format, bool isDepth, Latte::E_DIM dim, sint32 width, sint32 height, FormatInfoVK* formatInfoOut);
 	void unregisterGraphicsPipeline(PipelineInfo* pipelineInfo);
 	void texture_notifyViewDeleted(LatteTextureViewVk* view);
+	void SuspendFrameGenForStateOp();
+	void ResumeFrameGenAfterStateOp();
+	void NotifyPauseStateChanged(bool paused);
 
 private:
 	struct VkRendererState

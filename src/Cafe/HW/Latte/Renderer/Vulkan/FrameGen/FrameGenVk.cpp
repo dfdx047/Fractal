@@ -649,14 +649,17 @@ void FrameGenVk::ReleaseZeroFg()
 			DestroyZfgTarget(t);
 		m_zfgAllocated = false;
 	}
+	m_zfgOutCmdIds.fill(0);
 	m_zfgUsingLiteFallback = false;
 	m_zfgWorkExtent = {};
 	m_zfgHistIndex = 0;
 	m_zfgPrevHistIndex = 0;
 	m_zfgCurHistIndex = 0;
 	m_zfgOutIndex = 0;
-	m_zfgSequence = 0;
+	m_zfgSequence += 4;
 	m_zfgHasHistory = false;
+	m_zfgForceCut = true;
+	m_zfgNextPairIsCut = true;
 }
 
 bool FrameGenVk::EnsureZeroFg(VkExtent2D swapExtent)
@@ -894,9 +897,11 @@ size_t FrameGenVk::ProcessZeroFg(VkCommandBuffer cmd, VkImage swapchainImage, Vk
 	dst.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	++m_zfgSequence;
-	if (!m_zfgHasHistory)
+	if (!m_zfgHasHistory || m_zfgForceCut)
 	{
 		m_zfgHasHistory = true;
+		m_zfgForceCut = false;
+		m_zfgNextPairIsCut = true;
 		return 0;
 	}
 	return (plan.warm && plan.generations > 0) ? plan.generations : 0;
@@ -912,6 +917,13 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 	ZfgTarget& out = m_zfgOut[m_zfgOutIndex];
 	if (prev.image == VK_NULL_HANDLE || curr.image == VK_NULL_HANDLE || out.image == VK_NULL_HANDLE)
 		return;
+	// Wait for any in-flight GPU work on this output/context slot before reusing it (ZeroFG contract:
+	// prevents context aliasing / GPU hangs in Zero/ZeroLight 3x/4x modes on Adreno 8xx & Mali).
+	if (m_zfgOutCmdIds[m_zfgOutIndex] != 0)
+	{
+		m_renderer->WaitCommandBufferFinished(m_zfgOutCmdIds[m_zfgOutIndex]);
+		m_zfgOutCmdIds[m_zfgOutIndex] = 0;
+	}
 	static uint64 s_genLogCounter = 0;
 	++s_genLogCounter;
 	if (s_genLogCounter == 15 || (s_genLogCounter % 180) == 0)
@@ -952,13 +964,18 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 		};
 		const VkImageUsageFlags histUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 		const VkImageUsageFlags outUsage = histUsage | VK_IMAGE_USAGE_STORAGE_BIT;
+		// After SaveState/Pause/Surface cut, force sequence=0 on the first interpolated pair so ZeroFG drops stale temporal history
+		const uint64 prevSeq = m_zfgNextPairIsCut ? 0 : (m_zfgSequence - 1);
+		const uint64 curSeq = m_zfgNextPairIsCut ? 0 : m_zfgSequence;
 		const zerofg::Status st = m_zfgInterp->Interpolate(
 			cmd,
 			m_zfgOutIndex,
-			makeZfgImg(prev, histUsage, m_zfgSequence - 1),
-			makeZfgImg(curr, histUsage, m_zfgSequence),
+			makeZfgImg(prev, histUsage, prevSeq),
+			makeZfgImg(curr, histUsage, curSeq),
 			phase,
 			makeZfgImg(out, outUsage, 0));
+		if (generation + 1 >= m_lastGenerations)
+			m_zfgNextPairIsCut = false;
 		if (st != zerofg::Status::kSuccess)
 		{
 			// Graceful fallback: present curr frame cleanly instead of garbage
@@ -1002,6 +1019,7 @@ void FrameGenVk::PresentZeroFgGenerated(VkCommandBuffer cmd, size_t generation, 
 	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 		0, 0, nullptr, 0, nullptr, static_cast<uint32>(after.size()), after.data());
 	out.layout = postOutLayout;
+	m_zfgOutCmdIds[m_zfgOutIndex] = m_renderer->GetCurrentCommandBufferId();
 	m_zfgOutIndex = (m_zfgOutIndex + 1) % kZfgOutCount;
 }
 
@@ -1092,8 +1110,61 @@ void FrameGenVk::Release()
 		SetRuntimeStatus(FrameGenRuntimeStatus::Inactive, false);
 }
 
+void FrameGenVk::SuspendAndDrain()
+{
+	m_suspended.store(true, std::memory_order_release);
+	if (m_renderer)
+	{
+		m_renderer->SubmitCommandBuffer();
+		m_renderer->WaitDeviceIdle();
+		m_renderer->ProcessFinishedCommandBuffers();
+		m_renderer->ProcessDestructionQueue();
+	}
+	m_zfgOutCmdIds.fill(0);
+	m_zfgHasHistory = false;
+	m_zfgForceCut = true;
+	m_zfgNextPairIsCut = true;
+	m_zfgSequence += 4;
+	m_zfgOutIndex = 0;
+	m_warmStreak = 0;
+	m_frameCount = 0;
+	m_pacer.Reset();
+}
+
+void FrameGenVk::ResetHistoryAndResume()
+{
+	m_zfgOutCmdIds.fill(0);
+	m_zfgHasHistory = false;
+	m_zfgForceCut = true;
+	m_zfgNextPairIsCut = true;
+	m_zfgSequence += 4;
+	m_zfgOutIndex = 0;
+	m_warmStreak = 0;
+	m_frameCount = 0;
+	m_pacer.Reset();
+	m_suspended.store(false, std::memory_order_release);
+}
+
+void FrameGenVk::NotifyPauseStateChanged(bool paused)
+{
+	if (paused)
+	{
+		m_suspended.store(true, std::memory_order_release);
+		m_zfgHasHistory = false;
+		m_zfgForceCut = true;
+		m_zfgNextPairIsCut = true;
+		m_pacer.Reset();
+	}
+	else
+	{
+		ResetHistoryAndResume();
+	}
+}
+
 size_t FrameGenVk::ProcessFrame(VkCommandBuffer cmd, VkImage swapchainImage, VkExtent2D extent, uint32 sourceWidth)
 {
+	if (m_suspended.load(std::memory_order_acquire))
+		return 0;
 	if (swapchainImage == VK_NULL_HANDLE || extent.width == 0 || extent.height == 0)
 		return 0;
 

@@ -7,6 +7,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
 #include "Cafe/SaveState/SaveState.h"
 #include "Cafe/HW/Latte/Core/LattePerfLog.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/OS/libs/coreinit/coreinit_GHS.h"
 #include "Cafe/OS/libs/snd_core/ax.h"
 #include "Cafe/HW/Espresso/Debugger/GDBStub.h"
@@ -127,6 +128,9 @@ namespace coreinit
 			return;
 		}
 
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->NotifyPauseStateChanged(true);
+
 		s_activeThreadsSuspended.store(true, std::memory_order_relaxed);
 		__OSLockScheduler();
 
@@ -142,6 +146,8 @@ namespace coreinit
 	void ResumeActiveThreads()
 	{
 		s_activeThreadsSuspended.store(false, std::memory_order_relaxed);
+		if (auto* vkr = VulkanRenderer::GetInstance())
+			vkr->NotifyPauseStateChanged(false);
 		if (activeThreadCount == 0)
 		{
 			return;
