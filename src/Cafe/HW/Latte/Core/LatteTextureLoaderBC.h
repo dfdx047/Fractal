@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 DFD (dfdx047)
-
 #pragma once
 
 // BCn (DXT) block decoding on the CPU
