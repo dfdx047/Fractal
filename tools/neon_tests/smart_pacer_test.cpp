@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 DFD (dfdx047)
-
 // HOST_TEST_OK
 #include "Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h"
 #include <cstdio>

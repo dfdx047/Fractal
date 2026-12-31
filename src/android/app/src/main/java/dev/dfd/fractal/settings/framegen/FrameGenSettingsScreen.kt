@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 DFD (dfdx047)
-
 package dev.dfd.fractal.settings.framegen
 
 import androidx.activity.compose.rememberLauncherForActivityResult

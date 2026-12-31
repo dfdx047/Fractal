@@ -35,6 +35,16 @@ headers in existing files are kept as they are.
     generation (`src/Cafe/HW/Latte/Renderer/Vulkan/FrameGen/`, the Android
     Lossless.dll picker and settings). Ported from Eden / lsfg-vk.
 
+### SapphireRhodonite — Cemu (`android-port-dual`)
+- https://github.com/SapphireRhodonite/Cemu
+- Base for GamePad presentation on a second display (`PadPresentation`, `DisplayUtils`,
+  `android-port-dual` branch).
+
+### Xenaissance / Xenolith
+- https://github.com/dfdx047/Xenolith
+- `SmartFramePacer` (`src/Cafe/HW/Latte/Renderer/Vulkan/SmartFramePacer.h`), ported from
+  Xenaissance SmartFramePacer v2.
+
 ## Third-party components
 
 Lossless Scaling frame generation (`src/Cafe/HW/Latte/Renderer/Vulkan/FrameGen/`):
