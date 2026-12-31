@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 DFD (dfdx047)
+
 # Pushes the tests built by build.sh to an arm64 device and runs them (each one takes a few seconds at most)
 #   tools/neon_tests/run_device.sh <adb serial> [test names...] [-- test args]
 set -e

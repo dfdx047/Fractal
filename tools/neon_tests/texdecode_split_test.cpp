@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // Texture decoding split into row ranges on a worker pool (LatteTextureDecodeSplit): the real TextureDecoder classes on
 // tiled surfaces (2D tiled thin1 fast path and generic path, 1D tiled, linear aligned, slice > 0), serial decode vs the
 // split decode with 1-7 workers, every byte compared. Then a benchmark of BC1/BC3/BC5 mip chains (GPUs without BCn)

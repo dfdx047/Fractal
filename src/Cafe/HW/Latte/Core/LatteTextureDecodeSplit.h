@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 #include "Cafe/HW/Latte/Core/LatteTextureLoader.h"
 #include "util/ThreadPool/ParallelForPool.h"

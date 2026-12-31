@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // Index buffer maximum with primitive restart: NEON vs scalar (src/Cafe/HW/Latte/Core/LatteIndicesMax.h)
 #include <climits>
 #include <limits>

@@ -399,6 +399,13 @@ O Fractal se apoia no trabalho de:
 
 Detalhes no [NOTICE.md](NOTICE.md).
 
+## Como dar crédito
+
+Se você fizer fork, redistribuir ou reutilizar código do Fractal, mantenha [LICENSE.txt](LICENSE.txt) e [NOTICE.md](NOTICE.md) intactos e preserve o crédito a:
+
+- **DFD (dfdx047)** — [https://github.com/dfdx047/Fractal](https://github.com/dfdx047/Fractal) (port Android Fractal e adições)
+- **Cemu** (`cemu-project/Cemu`), **SSimco** (port Android do Cemu), **danielcamilo1** (`cemu-plus`) e todos os contribuidores upstream listados em [NOTICE.md](NOTICE.md)
+
 ## Licença
 
 O Fractal usa a [Mozilla Public License 2.0](LICENSE.txt), como o Cemu. Os arquivos em `dependencies/` e alguns

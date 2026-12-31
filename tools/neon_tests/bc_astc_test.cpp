@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // BC1/BC2/BC3 -> ASTC 4x4 transcoder (GPUs without BCn but with ASTC): decodes the ASTC output with a reference
 // decoder written from the spec (astc_reference.h) and compares it with the BC decode, for random blocks with the
 // corner cases of bc_test and for blocks of synthetic images encoded by a simple BC encoder (gradients, noise, cutout

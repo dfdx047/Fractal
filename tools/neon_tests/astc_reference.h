@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 // Reference ASTC LDR decoder for 4x4 blocks, written from the Khronos Data Format Specification (ASTC section) for the
 // transcoder tests. It reads the block bit by bit and shares no code or tables with the encoder. It covers what the

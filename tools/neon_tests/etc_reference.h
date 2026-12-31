@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 // Reference ETC2/EAC block decoders for the tests, written from the Khronos Data Format Specification (ETC2/EAC
 // sections) independently of the encoder in LatteTextureTranscodeETC.cpp. Output texels are row by row (x + y * 4),

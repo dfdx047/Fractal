@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 package dev.dfd.fractal.common.framegen
 
 // Lossless Scaling frame generation, ported from Cemu Plus (danielcamilo1)

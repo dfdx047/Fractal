@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // AES-128: ARMv8 Crypto Extension path vs the software implementation (src/util/crypto/aes128.cpp)
 #include "util/crypto/aes128.cpp"
 #include "test_common.h"

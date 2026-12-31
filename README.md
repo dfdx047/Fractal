@@ -396,6 +396,13 @@ Fractal stands on the work of:
 
 Details are in [NOTICE.md](NOTICE.md).
 
+## How to Credit
+
+If you fork, redistribute, or reuse code from Fractal, keep [LICENSE.txt](LICENSE.txt) and [NOTICE.md](NOTICE.md) intact and preserve credit to:
+
+- **DFD (dfdx047)** — [https://github.com/dfdx047/Fractal](https://github.com/dfdx047/Fractal) (Fractal Android port and additions)
+- **Cemu** (`cemu-project/Cemu`), **SSimco** (Cemu Android port), **danielcamilo1** (`cemu-plus`), and all upstream contributors listed in [NOTICE.md](NOTICE.md)
+
 ## License
 
 Fractal is licensed under the [Mozilla Public License 2.0](LICENSE.txt), like Cemu. Files in `dependencies/` and some

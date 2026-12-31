@@ -1,6 +1,6 @@
 # NOTICE
 
-**Fractal** is a Wii U emulator for Android, maintained by DFD.
+**Fractal** is a Wii U emulator for Android, maintained by **DFD (dfdx047)** ([https://github.com/dfdx047/Fractal](https://github.com/dfdx047/Fractal)).
 It is a fork of other projects and keeps their license: the
 **Mozilla Public License 2.0** (see `LICENSE.txt`). Original license
 headers in existing files are kept as they are.

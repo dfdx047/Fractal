@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 package dev.dfd.fractal.emulation.menu
 
 import androidx.lifecycle.ViewModelProvider

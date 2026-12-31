@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 DFD (dfdx047)
+
 """
 Extrator de Updates (0005000e) e DLCs (0005000c) a partir de arquivos .wua (ZArchive).
 - Modo 'scan [dir]': lista todos os .wua do acervo que possuem Update e/ou DLC embutidos.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #include "Cafe/HW/Latte/Core/LatteTextureDecodeSplit.h"
 
 // ranges per thread: small enough that the others make up for a worker that wakes up late or is preempted by an

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #include "Cafe/HW/Latte/Core/LatteTextureTranscodeETC.h"
 #include <atomic>
 #include <memory>

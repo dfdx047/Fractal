@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 
 // Diagnostics: guest memory write watch for the interpreter and the HLE memory functions.
