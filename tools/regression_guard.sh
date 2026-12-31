@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 DFD (dfdx047)
+
 # Guarda anti-regressão da sprint Fractal v0.4-beta.
 # Verifica:
 #  1) Testes unitários Android (todos os unit tests + checagem de regressão em ArchitectureTests)

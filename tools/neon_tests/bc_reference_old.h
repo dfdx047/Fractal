@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // Verbatim copy of the BC block decoders from LatteTextureLoader.cpp before they moved to LatteTextureLoaderBC.cpp
 // (commit 49825b38). Reference for bc_test.cpp, together with the texel loops of the old *_To_* decoders
 #pragma once

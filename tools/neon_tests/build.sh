@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 DFD (dfdx047)
+
 # Builds the standalone NEON/ARMv8 tests as static aarch64 executables with the NDK (same -O2 as the app's
 # RelWithDebInfo build). These tests compare each NEON path with the scalar code it replaces, bit for bit.
 #

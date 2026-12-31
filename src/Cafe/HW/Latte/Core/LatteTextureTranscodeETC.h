@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 
 // BCn to ETC2/EAC block transcoding on the CPU, for GPUs whose Vulkan driver has no BCn (Mali, the Qualcomm blob).

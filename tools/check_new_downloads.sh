@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 DFD (dfdx047)
+
 # Monitora novos jogos de Wii U baixando em /mnt/jogos/Minerva_Myrient e Downloads.
 # Detecta arquivos sparse de torrent comparando blocos alocados (st_blocks*512) vs tamanho lógico,
 # e verifica arquivos .part / .crdownload / .aria2 / .qb e integridade de .zip concluídos (VERIFY_ZIP=1).

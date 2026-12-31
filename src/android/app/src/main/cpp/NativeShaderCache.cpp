@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #include "Cemu/FileCache/FileCache.h"
 #include "JNIUtils.h"
 

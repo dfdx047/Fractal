@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // BCn to RGBA8/R8/RG8 (GPUs without BCn): new palette + NEON decoders vs the previous float decoders converted texel by
 // texel (bc_reference_old.h holds the old code verbatim). Also checks that the float decoders still give the same floats.
 // HOST_TEST_OK: the portable path can be checked on the PC too (HOST=1 build.sh)

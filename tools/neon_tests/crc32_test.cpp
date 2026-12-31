@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // CRC-32: ARMv8 CRC32 instructions vs the table driven implementation (src/util/crypto/crc32.cpp)
 #include "util/crypto/crc32.cpp"
 CPUFeaturesImpl::CPUFeaturesImpl() {}

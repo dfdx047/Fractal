@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // BCn to ETC2/EAC transcoding (GPUs without BCn): the transcoded blocks, decoded by an independent reference decoder
 // (etc_reference.h), against the RGBA8/R8/RG8 decode of the BC blocks. Reports max/mean error, PSNR and speed.
 // Hard checks: BC1 transparency is kept exactly, constant blocks stay (nearly) exact, the transcoders write only their

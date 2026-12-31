@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 
 // BC1/BC2/BC3 blocks transcoded to ASTC 4x4 LDR blocks, for GPUs without BCn but with ASTC (Mali, the Qualcomm Adreno

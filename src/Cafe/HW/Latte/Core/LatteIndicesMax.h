@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 #pragma once
 // maximum index of an index buffer, skipping the primitive restart index
 // (separate header so tools/neon_tests can check the NEON version against the scalar one)

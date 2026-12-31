@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // Minimal stand-in for src/Common/precompiled.h so emulator source files can be compiled into the standalone tests
 // Force-included with -include, see build.sh
 #pragma once

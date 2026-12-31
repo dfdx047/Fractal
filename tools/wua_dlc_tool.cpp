@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 DFD (dfdx047)
+
 // Host utility for Fractal v0.4-beta: inspect .wua (ZArchive) partitions, extract Update (0005000e)
 // and DLC (0005000c) partitions to Loadiine folders, and build base-only (00050000) .wua files for
 // clean Before vs After DLC/Update installer proof.
